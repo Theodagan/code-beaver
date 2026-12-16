@@ -1,0 +1,31 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "instructions": [
+    "/path/to/code-beaver/packages/opencode/instructions/code-beaver-resolution.md"
+  ],
+  "plugins": [
+    {
+      "package": "/path/to/code-beaver/packages/opencode/plugins/code-beaver",
+      "options": {
+        "findingRetentionDays": 30,
+        "reviewDissolveDays": 15,
+        "reviewerId": "",
+        "planAgent": "",
+        "taskAgent": "",
+        "fixNowAgent": "",
+        "base": "",
+        "display": {
+          "mascot": true,
+          "motion": true
+        },
+        "reportLanguage": "english",
+        "dispatchModelProviders": [],
+        "explainerOutputs": ["html", "excalidraw"],
+        "agentInstructions": {},
+        "toolGrantExclude": [],
+        "daemon": false,
+        "daemonPath": ""
+      }
+    }
+  ]
+}

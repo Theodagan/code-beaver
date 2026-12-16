@@ -1,0 +1,104 @@
+{
+  "manifestVersion": 2,
+  "id": "code-beaver",
+  "name": "Code Beaver",
+  "version": "0.1.0",
+  "description": "Retained code reviews and findings for every agent in Orca: capture, review, triage, dispatch.",
+  "license": "MIT",
+  "engines": {
+    "orca": ">=1.4.259"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "code-beaver",
+        "title": "Code Beaver",
+        "icon": "bug",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ],
+    "commands": [
+      {
+        "id": "code-beaver.open",
+        "title": "Code Beaver: open"
+      },
+      {
+        "id": "code-beaver.newReview",
+        "title": "Code Beaver: New review"
+      },
+      {
+        "id": "code-beaver.reviewUncommitted",
+        "title": "Code Beaver: Review uncommitted changes now"
+      },
+      {
+        "id": "code-beaver.nextFinding",
+        "title": "Code Beaver: Next open finding"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "open-findings",
+        "icon": "bug",
+        "text": "CB",
+        "tone": "neutral",
+        "tooltip": "Code Beaver open findings",
+        "command": "code-beaver.open"
+      }
+    ],
+    "events": [
+      {
+        "on": "agent.status.changed"
+      },
+      {
+        "on": "workspace.changed"
+      }
+    ],
+    "settings": [
+      {
+        "key": "defaultReviewer",
+        "title": "Default review agent",
+        "description": "Agent CLI that reviews and fixes run with by default (claude, codex, opencode, \u2026).",
+        "type": "string"
+      },
+      {
+        "key": "daemonPath",
+        "title": "Daemon path",
+        "description": "Absolute path of the code-beaver binary. Leave empty to use the one bundled with the plugin or found on PATH.",
+        "type": "string"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "settings:own"
+    },
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "workspace:write"
+    },
+    {
+      "kind": "workspace:create"
+    },
+    {
+      "kind": "agent:read"
+    },
+    {
+      "kind": "agent:launch"
+    },
+    {
+      "kind": "terminal:send"
+    },
+    {
+      "kind": "notifications:show"
+    }
+  ]
+}

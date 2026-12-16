@@ -1,0 +1,6 @@
+target
+**/node_modules
+.git
+packages/orca/bin
+packages/orca/.orca/shots
+.sandbox

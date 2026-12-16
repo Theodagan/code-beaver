@@ -1,0 +1,73 @@
+{
+  "description": "Sanitized minimal replay of the failed review session: Code Beaver phases invoked as skill tool parts, a chat report rendered, and zero sherlock_review_publish or attach calls. Synthesized from the failure transcript; contains no private session content.",
+  "messages": [
+    { "id": "u1", "type": "user", "text": "Review the changes to the packet task format." },
+    {
+      "id": "a1",
+      "type": "assistant",
+      "parts": [
+        { "type": "text", "text": "I'll run the Code Beaver review pipeline for this branch." },
+        {
+          "type": "tool",
+          "id": "t1",
+          "name": "skill",
+          "state": {
+            "status": "completed",
+            "input": { "id": "code-beaver-review" },
+            "time": { "created": 10, "completed": 11 }
+          }
+        },
+        {
+          "type": "tool",
+          "id": "t2",
+          "name": "skill",
+          "state": {
+            "status": "completed",
+            "input": { "id": "code-beaver-context" },
+            "time": { "created": 12, "completed": 13 }
+          }
+        },
+        {
+          "type": "tool",
+          "id": "t3",
+          "name": "skill",
+          "state": {
+            "status": "completed",
+            "input": { "id": "code-beaver-diff" },
+            "time": { "created": 14, "completed": 15 }
+          }
+        },
+        {
+          "type": "tool",
+          "id": "t4",
+          "name": "skill",
+          "state": {
+            "status": "completed",
+            "input": { "id": "code-beaver-findings" },
+            "time": { "created": 16, "completed": 17 }
+          }
+        },
+        {
+          "type": "tool",
+          "id": "t5",
+          "name": "skill",
+          "state": {
+            "status": "completed",
+            "input": { "id": "code-beaver-report" },
+            "time": { "created": 18, "completed": 19 }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a2",
+      "type": "assistant",
+      "parts": [
+        {
+          "type": "text",
+          "text": "# Code Review\n\n## Summary\n> The task-prompt format replaces structured task fields with a flat implementation blockquote.\n\n## Steering Compliance\n- **Steering Docs**: No\n- **Status**: Pass\n\n## Findings\n\n### High - src/spex/core/nodes/document.ts: Legacy plans lose empty-line fidelity\n\n- **Context**:\n  - `src/spex/core/nodes/document.ts:88`: `const body = blockquoteLines(input)`\n- **Problem**: Empty blockquote lines become empty strings inside the implement array and churn content digests.\n- **Violation**: Content-addressed digests must stay stable across equivalent encodings.\n- **Fix Suggestion**:\n  ```ts\n  const body = blockquoteLines(input).filter((line) => line.trim().length > 0)\n  ```\n\n## Testing Advice\n- Add a fixture with an empty blockquote line and assert digest stability."
+        }
+      ]
+    }
+  ]
+}

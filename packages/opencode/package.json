@@ -1,0 +1,31 @@
+{
+  "name": "code-beaver-opencode",
+  "private": true,
+  "type": "module",
+  "description": "Code Beaver for opencode: captured reviews, findings, dispatch and native explainers; optional shared storage with the Code Beaver daemon.",
+  "license": "MIT",
+  "scripts": {
+    "agents:install": "node scripts/install-agents.mjs",
+    "test": "bun run test:node && bun run test:tui && bun run test:kit && bun run test:kernel && bun run test:daemon",
+    "test:node": "node --test plugins/code-beaver/tests/*.test.mjs plugins/shared/dispatch/tests/*.test.mjs",
+    "test:tui": "bun test --preload @opentui/solid/preload --preload ./plugins/code-beaver/tests/clock-preload.ts --conditions browser plugins/code-beaver/tests/*-v2.test.ts plugins/code-beaver/tests/*-v2.test.tsx plugins/code-beaver/tests/type-contracts.test.ts",
+    "test:kit": "bun test --conditions browser plugins/shared/ui/tests/",
+    "test:kernel": "node --test plugins/shared/kernel/tests/*.test.mjs",
+    "typecheck": "cd plugins/code-beaver && tsc --project tsconfig.json",
+    "test:daemon": "bun test plugins/code-beaver/tests/daemon-companion.test.ts plugins/code-beaver/tests/bundled.test.ts plugins/code-beaver/tests/agent-fleet.test.ts"
+  },
+  "dependencies": {
+    "@opencode/plugin": "2.1.0",
+    "@opentui/core": "0.5.11",
+    "@opentui/keymap": "0.5.11",
+    "@opentui/solid": "0.5.11",
+    "solid-js": "1.9.12",
+    "yaml": "2.9.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.12.2",
+    "effect": "4.0.1",
+    "prettier": "3.6.2",
+    "typescript": "5.8.2"
+  }
+}

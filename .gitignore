@@ -1,0 +1,11 @@
+/target
+**/node_modules/
+.DS_Store
+# Built daemon binaries copied into the Orca plugin by scripts/build-orca.sh
+/packages/orca/bin/
+/packages/orca/.orca/shots/
+# Review report drop folder an agent may create inside a reviewed checkout
+.code-beaver/
+
+# Local opencode sandbox (scripts/opencode-sandbox.sh): config, sessions, logins
+.sandbox/

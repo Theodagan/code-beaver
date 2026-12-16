@@ -1,0 +1,91 @@
+{
+  "language": "en",
+  "summary": "Adds discount support to the cart total and a coupon helper. The change introduces an off-by-one crash, a module-load crash when DISCOUNTS is unset, NaN totals for unknown coupons, and code injection through eval. Not safe to merge as is.",
+  "steering": {
+    "detected": false,
+    "files": [],
+    "status": "Warn",
+    "note": "No steering documents in the demo project; general safety and maintainability standards applied."
+  },
+  "changes": [
+    { "file": "src/cart.ts", "purpose": "Replaces the reduce-based total with a loop that applies a coupon discount read from the DISCOUNTS environment variable, and adds applyCoupon." }
+  ],
+  "findings": [
+    {
+      "file": "src/cart.ts",
+      "line": 19,
+      "severity": "High",
+      "type": "security",
+      "title": "Coupon code is evaluated with eval",
+      "context": "return eval(`total(items, \"${coupon}\")`)",
+      "problem": "The coupon string is interpolated into source code and executed. A coupon such as `\"); process.exit(1); (\"` runs arbitrary code with the server's privileges.",
+      "violation": "OWASP A03 (injection): never build executable code from user input.",
+      "fix_suggestion": "Call the function directly: `return total(items, coupon)`.",
+      "fixLanguage": "typescript",
+      "risks": ["Remote code execution through any endpoint that accepts a coupon", "Data exfiltration from the process environment"]
+    },
+    {
+      "file": "src/cart.ts",
+      "line": 11,
+      "severity": "High",
+      "type": "bug",
+      "title": "Loop reads one item past the end of the cart",
+      "context": "for (let i = 0; i <= items.length; i++) {\n    sum += items[i].price * items[i].quantity\n  }",
+      "problem": "`<=` makes the last iteration read `items[items.length]`, which is undefined, so every call throws a TypeError, including for an empty cart.",
+      "violation": "Basic correctness: loop bounds must stay inside the array.",
+      "fix_suggestion": "Use `i < items.length`, or go back to `items.reduce(...)`.",
+      "fixLanguage": "typescript",
+      "risks": ["total() throws for every cart, so checkout is unusable"]
+    },
+    {
+      "file": "src/cart.ts",
+      "line": 7,
+      "severity": "Medium",
+      "type": "bug",
+      "title": "Module crashes on import when DISCOUNTS is unset",
+      "context": "const discounts: Record<string, number> = JSON.parse(process.env.DISCOUNTS ?? \"\")",
+      "problem": "`JSON.parse(\"\")` throws a SyntaxError at import time, so any process that loads the cart without DISCOUNTS (tests, local runs, new environments) fails before running any code.",
+      "violation": "Configuration must have a safe default; failures should be explicit and located.",
+      "fix_suggestion": "Default to an empty object: `JSON.parse(process.env.DISCOUNTS ?? \"{}\")`, and validate the parsed shape.",
+      "fixLanguage": "typescript",
+      "risks": ["Every test and local run fails until the variable is set"]
+    },
+    {
+      "file": "src/cart.ts",
+      "line": "14-15",
+      "severity": "Medium",
+      "type": "logic",
+      "title": "Missing or unknown coupon yields a NaN total",
+      "context": "const rate = discounts[code!]\n  return sum - sum * rate",
+      "problem": "When `code` is undefined or not in the table, `rate` is undefined and the total becomes NaN. The non-null assertion hides the case from the type checker.",
+      "violation": "Business rule: a cart without a valid coupon costs its full price.",
+      "fix_suggestion": "Use `const rate = (code && discounts[code]) || 0`.",
+      "fixLanguage": "typescript",
+      "risks": ["NaN written to orders or sent to the payment provider"]
+    },
+    {
+      "file": "src/cart.ts",
+      "line": "18-20",
+      "severity": "Low",
+      "type": "standards",
+      "title": "applyCoupon has no return type and no tests",
+      "context": "export function applyCoupon(items: Item[], coupon: string) {\n  return eval(`total(items, \"${coupon}\")`)\n}",
+      "problem": "The function returns `any` because of eval, which silently disables type checking for callers. Nothing covers the discount path.",
+      "violation": "Exported functions should declare their return type and ship with tests.",
+      "fix_suggestion": "Declare `: number` and add unit tests for valid, unknown and missing coupons.",
+      "fixLanguage": "typescript"
+    }
+  ],
+  "testingAdvice": [
+    "Unit-test total() with an empty cart, one item and several items.",
+    { "label": "Type-check the cart module", "command": "bunx tsc --noEmit --strict src/cart.ts" },
+    { "label": "Write tests for the coupon paths", "prompt": "Add tests for src/cart.ts covering: no coupon, unknown coupon, valid coupon, empty cart, and a coupon string containing quotes and parentheses. Do not change production code." }
+  ],
+  "nextSteps": [
+    "Fix the two High findings before anything else; they break checkout and open code execution.",
+    "Add a test file for the cart module."
+  ],
+  "rootCauses": [
+    { "summary": "The discount feature was added without input validation or tests.", "findingIndexes": [0, 2, 3, 4] }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "name": "code-beaver",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:host": "python3 tests/installed-host-smoke.py",
+    "test:v2": "bun test --preload @opentui/solid/preload --conditions browser ./tests/*-v2.test.ts ./tests/*-v2.test.tsx ./tests/type-contracts.test.ts",
+    "test:harness": "CB_HOST_HARNESS=1 node --test tests/resolution-check-host.test.mjs",
+    "test:guides": "node --test tests/guide-export.test.mjs",
+    "typecheck": "tsc --project tsconfig.json",
+    "format:check": "prettier --check src tests/*-v2.test.ts tests/*-v2.test.tsx",
+    "format": "prettier --write src tests/*-v2.test.ts tests/*-v2.test.tsx"
+  },
+  "devDependencies": {
+    "@opencode/plugin": "2.1.0",
+    "@types/node": "24.12.2",
+    "effect": "4.0.1",
+    "prettier": "3.6.2",
+    "typescript": "5.8.2"
+  },
+  "exports": {
+    "./server": "./src/hosts/opencode/server.ts",
+    "./tui": "./src/hosts/opencode/tui.tsx",
+    "./server-v2": "./src/hosts/opencode/server.ts",
+    "./tui-v2": "./src/hosts/opencode/tui.tsx"
+  }
+}

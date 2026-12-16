@@ -1,0 +1,10 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "instructions": ["/opt/code-beaver/packages/opencode/instructions/code-beaver-resolution.md"],
+  "plugins": [
+    {
+      "package": "/opt/code-beaver/packages/opencode/plugins/code-beaver",
+      "options": { "findingRetentionDays": 30, "toolGrantExclude": [] }
+    }
+  ]
+}

@@ -1,0 +1,159 @@
+# Code Beaver for opencode
+
+Captured code reviews and retained findings inside opencode: the sidebar, the review panel,
+chat finding cards, dispatch of fixes to agents, the `code_beaver_*` tools and the Code Beaver
+skills. The plugin server runs reviews, finding operations and native explainers on its own.
+When the [Code Beaver daemon](../../README.md) is available, opencode, Orca and the CLI share
+one findings pool per checkout and branch; otherwise the plugin uses OpenCode storage.
+
+## What is here
+
+```
+plugins/code-beaver/    the opencode plugin (server: tools, RPC, companion; TUI: sidebar, panel, chat cards)
+plugins/shared/         UI kit, dispatch runner and kernel it is built on
+plugins/orca-workers/   read-only Orca worker progress (the dispatch tool's watch view)
+lib/                    shared writers (deferred issues, safe worktree paths)
+skills/                 the Code Beaver skills, registered by the plugin
+agents/                 Sherlock and its direct investigation helpers
+instructions/           the resolution guidance agents follow after fixing a finding
+opencode.example.json   what to add to your opencode configuration
+```
+
+## Install
+
+1. For shared operation with Orca, build the optional daemon from the repository root:
+   `cargo build --release`, then put `target/release/code-beaver` on your `PATH`
+   (or set the plugin option `daemonPath`). Standalone OpenCode needs no daemon.
+2. Install the plugin's dependencies: `cd packages/opencode && bun install`.
+3. In your opencode configuration, add the plugin and the instruction (see
+   `opencode.example.json`; use absolute paths to this folder). Remove any older
+   `code-beaver` plugin entry first: both register the same tools.
+4. Install Sherlock and its bundled direct helpers as native OpenCode agents:
+
+   ```sh
+   bun run agents:install --dry-run
+   bun run agents:install
+   ```
+
+   The public identities are `Sherlock`, `debug`, and `hound`. The installer honors
+   `XDG_CONFIG_HOME`, refuses conflicting files, and never edits your JSON configuration.
+   Rename personal definitions to `legacy-Sherlock`, `legacy-debug`, and `legacy-hound`
+   before installation if you want to retain them. Use `--target /path/to/project/.opencode/agents`
+   for a project install. Update callers of a legacy definition if they should keep using it.
+
+5. Restart opencode. The daemon connection is selected at startup; when connected, all services,
+   including maintenance and explainer publication, use the shared checkout store. A connection
+   failure after startup is reported rather than silently switching stores. If the plugin started
+   without a daemon and you later install/start one, restart opencode to connect it.
+
+Existing OpenCode findings are not imported into the daemon. A clean break is supported;
+the package neither migrates nor deletes your old records automatically.
+
+## Options
+
+| Option | Default | |
+|---|---|---|
+| `findingRetentionDays` | 30 | Days findings and evidence are kept |
+| `toolGrantExclude` | `[]` | Agents that do not get the Code Beaver tools |
+| `daemonPath` | PATH | Where the `code-beaver` binary is |
+| `daemon` | `true` | `false` keeps findings in opencode's own storage (not shared with Orca) |
+| `explainerOutputs` | `["html", "excalidraw"]` | Native explainer files; also supports `markdown` |
+| `agentInstructions` | `{}` | Agent ID → ordered private instruction file paths |
+
+Checkout settings override JSON defaults. Display preferences merge per field; roles, model
+provider restrictions, report language and companion requests all read the same effective defaults.
+JSON defaults are never copied into stored checkout preferences.
+
+## Sherlock
+
+`Sherlock` preserves Sherlock's read-first investigation, review/audit distinction,
+brainstorming, evidence requirements, and requested documentation under `docs/`. It owns its
+conclusions and hands source changes to Build and detailed implementation plans to Plan.
+Captured reviews, findings links, the panel, and finding Explain publication remain in Code Beaver.
+
+Only the retained direct helpers `debug` and `hound` are bundled;
+native `explore` supplies broad codebase mapping.
+Required investigation and native finding-explanation skills are registered by this plugin. This package
+does not install other plugins, commands, account settings, or a personal OpenCode configuration.
+Orca browser diagnostics require Orca; web integrations require their connected services.
+
+Agent definitions contain no model pins or personal filesystem grants. Configure them through
+OpenCode's native `agents` map in your own `opencode.json(c)`:
+
+```json
+{
+  "agents": {
+    "Sherlock": {
+      "model": "your-provider/your-model",
+      "steps": 80,
+      "permissions": [
+        { "action": "my_private_tool", "resource": "*", "effect": "allow" }
+      ]
+    },
+    "hound": { "model": "your-provider/your-research-model" }
+  }
+}
+```
+
+Native merging replaces scalar fields and appends permission rules, with the last matching
+rule taking precedence. A `system` override replaces the prompt. Bundled helpers receive no
+automatic review-tool grants; explicit private tool rules on other agents are also preserved.
+Existing skills with the same ID take precedence over bundled skills.
+
+The public skill set is the seven review skills (`code-beaver-context`, `code-beaver-detailed`,
+`code-beaver-diff`, `code-beaver-export-findings`, `code-beaver-findings`, `code-beaver-report`,
+`code-beaver-review`), the distinct `code-beaver-explain` finding workflow, `stormy-brainstorm`,
+`orca-cli`, `common-ask-tui` and `permission-denied-fallback`. Standalone `explain`,
+visual-explainer, Plannotator, document/prototype skills, Diffity and other personal workflows
+remain separately installed. Grant access to personal skills in `agents.Sherlock.permissions`.
+
+## Private instruction files
+
+Extend the public prompt using plugin options instead of copying it into `agents.Sherlock.system`:
+
+```json
+{
+  "package": "/path/to/code-beaver/packages/opencode/plugins/code-beaver",
+  "options": {
+    "agentInstructions": {
+      "Sherlock": ["~/.config/opencode/instructions/sherlock-personal.md"]
+    }
+  }
+}
+```
+
+Only explicitly configured files are read. `~/` expands to the user's home; relative paths resolve
+from the invocation directory. Files load when the plugin starts; restart after editing them.
+Their text is appended to the selected agent's system context on each model request, including
+after compaction; it does not replace the public prompt or grant tools. Keep banners, presentation
+preferences and optional private helper policies in these private files. Models and permission
+rules remain native JSON configuration. Keep private files out of the public package.
+
+Native finding Explain always works through the plugin server: it validates the same spec shape
+as the daemon, reads real source, writes `.code-beaver/explainers/`, and saves the explainer on
+the finding. With the daemon connected, Orca reads that same finding record. It does not need
+Plannotator. Plan dispatch likewise has no viewer dependency: it sends selected findings and
+their chosen recommended fixes or verbatim steering to the configured planning agent through
+a hidden, one-shot context packet. Only a short dispatch acknowledgement appears in chat.
+The agent is asked to create an implementation plan using its normal workflow; its private
+instructions own any later approval steps. No provider setting or packet-reading tool is required.
+
+## Orca companion mode
+
+When opencode runs inside Orca **and** Orca has the Code Beaver plugin enabled, this plugin also
+runs the reviews people start from Orca's panel: in a new session with `Sherlock`
+(or the agent and model chosen in Orca), or in an existing session picked there. It reports its
+sessions to Orca, which can open them. The mode follows Orca's plugin being enabled or disabled,
+workspaces opening and closing and daemon restarts, without polling; a review already running
+always finishes. See `docs/plans/opencode-companion-reviews.md` §3.4.
+
+## Development
+
+```sh
+bun run test          # every suite (the daemon ones need target/debug/code-beaver)
+bun run typecheck
+```
+
+Origin: this plugin was developed in a private opencode configuration and moved here unchanged
+except for the daemon-backed storage, the companion, the bundled reviewer and test fixtures
+that depended on that configuration.

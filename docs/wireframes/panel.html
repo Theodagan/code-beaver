@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Code Beaver panel</title>
+<style>
+:root{
+  --app:#0c0c0e;--bg:#141416;--card:#1b1b1e;--muted:#222226;--hover:#29292e;--border:#2c2c31;--input:#34343a;
+  --fg:#ededed;--fg2:#c8c8cc;--dim:#8e8e96;--faint:#5e5e66;
+  --accent:#4c8dff;--accent-t:rgba(76,141,255,.13);--accent-b:rgba(76,141,255,.45);
+  --danger:#f2555a;--danger-t:rgba(242,85,90,.12);--danger-b:rgba(242,85,90,.40);
+  --warning:#e8a13a;--warning-t:rgba(232,161,58,.12);--warning-b:rgba(232,161,58,.40);
+  --success:#3bbf7f;--success-t:rgba(59,191,127,.12);--success-b:rgba(59,191,127,.40);
+  --r:6px;--mono:ui-monospace,SFMono-Regular,Menlo,monospace;--sans:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--app);color:var(--fg);font:13px/1.45 var(--sans);-webkit-font-smoothing:antialiased;min-height:100vh;display:flex;justify-content:center;padding:32px 16px}
+.stage{display:flex;flex-direction:column;gap:6px}
+.width{color:var(--faint);font:11px var(--mono);text-align:right}
+
+/* Orca side panel: drag the bottom-right corner */
+.pane{width:300px;min-width:200px;max-width:680px;height:calc(100vh - 90px);resize:horizontal;overflow:auto;background:var(--bg);border:1px solid var(--border);border-radius:8px;container-type:inline-size;scrollbar-width:thin}
+.pb{padding:10px;display:flex;flex-direction:column;gap:10px}
+
+/* primitives modelled on Orca components */
+.stack{display:flex;flex-direction:column;gap:8px}.stack.xs{gap:4px}.stack.md{gap:12px}
+.hrow{display:flex;gap:6px;align-items:center;min-width:0}.hrow.between{justify-content:space-between}.hrow.wrap{flex-wrap:wrap}
+.grow{flex:1;min-width:0}
+.t-xs{font-size:11.5px}.t-dim{color:var(--dim)}.t-faint{color:var(--faint)}.t-semi{font-weight:600}
+.t-success{color:var(--success)}.t-accent{color:var(--accent)}.t-warning{color:var(--warning)}.t-danger{color:var(--danger)}
+.trunc{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+h2{font-size:14px;font-weight:600;margin:0}
+.badge{display:inline-flex;align-items:center;gap:3px;font-size:11px;line-height:17px;padding:0 6px;border-radius:999px;background:var(--muted);color:var(--fg2);white-space:nowrap;font-weight:500}
+.badge.danger{background:var(--danger-t);color:var(--danger)}.badge.warning{background:var(--warning-t);color:var(--warning)}
+.badge.accent{background:var(--accent-t);color:var(--accent)}.badge.success{background:var(--success-t);color:var(--success)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;height:26px;padding:0 9px;border-radius:var(--r);border:1px solid var(--input);background:transparent;color:var(--fg);font:500 12px var(--sans);white-space:nowrap;cursor:pointer}
+.btn:hover{background:var(--hover)}
+.btn.solid{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.ghost{border-color:transparent;color:var(--fg2)}
+.btn.sm{height:22px;padding:0 7px;font-size:11.5px}
+.btn.danger{background:var(--danger);border-color:var(--danger);color:#fff}
+.ib{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:var(--r);color:var(--dim);cursor:pointer;flex:none;font-size:13px;border:0;background:none}
+.ib:hover{background:var(--hover);color:var(--fg)}
+.link{color:var(--accent);cursor:pointer}.link:hover{text-decoration:underline}
+.code{font:11.5px var(--mono);background:var(--muted);border-radius:4px;padding:0 4px}
+.lbl{font-size:11.5px;color:var(--dim);font-weight:500}
+.select{display:flex;align-items:center;justify-content:space-between;gap:6px;height:26px;border:1px solid var(--input);border-radius:var(--r);padding:0 8px;font-size:12px;background:var(--bg);min-width:0;cursor:pointer}
+.select:after{content:"⌄";color:var(--dim);position:relative;top:-3px}
+.select>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:flex;gap:6px;align-items:center}
+.seg{display:flex;background:var(--muted);border-radius:var(--r);padding:2px;gap:2px}
+.seg span{flex:1;text-align:center;font-size:11.5px;padding:2px 6px;border-radius:4px;color:var(--dim);cursor:pointer;white-space:nowrap}
+.seg span.on{background:var(--bg);color:var(--fg);box-shadow:0 0 0 1px var(--border)}
+.seg span.off{opacity:.4;cursor:not-allowed}
+.switch{width:26px;height:15px;border-radius:999px;background:var(--input);position:relative;flex:none;cursor:pointer}
+.switch:after{content:"";position:absolute;left:2px;top:2px;width:11px;height:11px;border-radius:50%;background:#bbb;transition:left .12s}
+.switch.on{background:var(--accent)}.switch.on:after{left:13px;background:#fff}
+.cb{width:16px;height:16px;border-radius:4px;border:1px solid var(--input);display:inline-grid;place-items:center;flex:none;font-size:11px;color:#fff;background:var(--bg)}
+.cb.on{background:var(--accent);border-color:var(--accent)}.cb.on:after{content:"✓"}
+textarea{width:100%;min-height:70px;background:var(--bg);color:var(--fg);border:1px solid var(--input);border-radius:var(--r);padding:6px 8px;font:12px/1.45 var(--sans);resize:vertical}
+.callout{border-radius:var(--r);padding:7px 9px;display:flex;gap:7px;font-size:12px;line-height:1.45}
+.callout .ic{flex:none}
+.callout b{color:var(--fg);font-weight:600;display:block}
+.callout.danger{background:var(--danger-t);color:#f6c1c3}.callout.danger .ic{color:var(--danger)}
+.callout.success{background:var(--success-t);color:#bfe9d2}.callout.success .ic{color:var(--success)}
+.callout.neutral{background:var(--muted);color:var(--fg2)}.callout.neutral .ic{color:var(--dim)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;font-size:12px;margin:0}
+.kv dt{color:var(--dim)}.kv dd{margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.progress{height:3px;border-radius:2px;background:var(--muted);overflow:hidden}
+.progress i{display:block;height:100%;width:35%;background:var(--accent);animation:p 1.6s ease-in-out infinite}
+@keyframes p{0%{margin-left:-35%}100%{margin-left:100%}}
+.spin{width:12px;height:12px;border-radius:50%;border:2px solid var(--input);border-top-color:var(--accent);animation:s .8s linear infinite;flex:none}
+@keyframes s{to{transform:rotate(360deg)}}
+
+/* home */
+.beaver{width:22px;height:22px;border-radius:5px;background:radial-gradient(circle at 50% 64%,#f1c7a6 0 24%,transparent 25%),linear-gradient(#8a5532,#5d3720);flex:none}
+.top h2{font-size:15px;font-weight:650;letter-spacing:-.005em}
+.top .br{font-size:11.5px;color:var(--dim)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.stat{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:6px 8px;display:flex;flex-direction:column;gap:1px;min-width:0}
+.stat b{font-size:18px;font-weight:650;line-height:1.1;font-variant-numeric:tabular-nums}
+.stat span{font-size:11px;color:var(--dim)}
+.stat.zero b{color:var(--faint)}
+.over-lbl{font-size:10.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);padding:0 2px}
+.sevbar{display:flex;height:4px;border-radius:999px;overflow:hidden;gap:2px;background:var(--muted)}
+.sevbar i{display:block;border-radius:999px}
+.coll{border:1px solid var(--border);border-radius:8px;background:var(--card)}
+.coll+.coll{margin-top:8px}
+.coll>.ch{display:flex;gap:8px;align-items:flex-start;padding:9px 10px;cursor:pointer}
+.coll>.ch .chev{color:var(--faint);font-size:9px;width:10px;margin-top:5px;transition:transform .12s}
+.coll.open>.ch .chev{transform:rotate(90deg)}
+.coll>.ch .tt{font-weight:600;font-size:13.5px;color:var(--fg);line-height:1.3}
+.coll>.ch .dd{font-size:11.5px;color:var(--dim);margin-top:1px}
+.coll>.cb_{padding:0 10px 10px;display:none;flex-direction:column;gap:8px}
+.coll.open>.cb_{display:flex}
+.meta{display:flex;align-items:center;gap:8px;min-width:0}
+.meta .sevbar{flex:1;min-width:30px}
+.list{display:flex;flex-direction:column;border:1px solid var(--border);border-radius:var(--r);overflow:hidden;background:var(--bg)}
+.li{display:flex;gap:8px;padding:7px 9px;cursor:pointer;align-items:flex-start;border-top:1px solid var(--border)}
+.li:first-child{border-top:0}
+.li:hover{background:var(--hover)}
+.li .ic{flex:none;font-size:10px;margin-top:3px;width:12px;text-align:center}
+.li .t{font-size:12.5px;line-height:1.4;color:var(--fg);font-weight:500}
+.li .d{font-size:11.5px;line-height:1.5;color:var(--dim);margin-top:1px}
+.li .d em{font:500 10.5px var(--sans);font-style:normal;color:var(--fg2);background:var(--muted);border-radius:3px;padding:0 4px;margin-left:4px}
+.li .d em.st{color:var(--accent);background:var(--accent-t)}
+.li.check{cursor:default}
+.li.check .cb{margin-top:2px;cursor:pointer}
+.li.sel{background:var(--accent-t)}
+
+/* finding card: overline (meta) · title · location | body | foot, split by hairlines */
+.fc{border:1px solid var(--border);border-radius:8px;background:var(--card);display:flex;flex-direction:column}
+.fc.High{border-color:var(--danger-b)}.fc.Medium{border-color:var(--warning-b)}.fc.Low{border-color:var(--accent-b)}
+.fc>section{padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.fc>section+section{border-top:1px solid var(--border)}
+.fc .over{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.fc .title{font-weight:650;font-size:15px;line-height:1.3;color:var(--fg);letter-spacing:-.005em;margin:2px 0 0}
+.fc .loc{font-size:12px;display:flex;min-width:0;cursor:pointer}
+.fc .loc .d{color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.fc .loc .f{color:var(--accent);white-space:nowrap}
+.fc .loc:hover .f{text-decoration:underline}
+.fc .lead{color:var(--fg2);font-size:13px;line-height:1.55}
+.fc>section.foot{flex-direction:row;align-items:center;gap:2px;padding:4px 6px 4px 12px}
+
+/* tabs: labels show on the selected tab; on wide panels on all; icons only when very narrow */
+.tabs{display:flex;border-bottom:1px solid var(--border);overflow-x:auto;scrollbar-width:none}
+.tab{flex:none;display:flex;align-items:center;gap:4px;padding:6px 8px;font:500 12px var(--sans);color:var(--dim);border:0;background:none;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap;cursor:pointer}
+.tab:hover{color:var(--fg)}
+.tab.on{color:var(--fg);border-bottom-color:var(--accent)}
+.tab .n{font-size:10.5px;color:var(--faint)}
+.tab:not(.on) .tl,.tab:not(.on) .n{display:none}
+@container (min-width:400px){.tab:not(.on) .tl,.tab:not(.on) .n{display:inline}.tab{padding:6px 7px}}
+@container (max-width:239px){.tab .tl,.tab .n{display:none}}
+
+/* code view */
+.cv{border:1px solid var(--border);border-radius:var(--r);background:#101012;font:11px/1.6 var(--mono);overflow:hidden}
+.cv .h{display:flex;justify-content:space-between;align-items:center;padding:2px 4px 2px 8px;border-bottom:1px solid var(--border);color:var(--dim);font-family:var(--sans);font-size:11px}
+.cv .s{overflow-x:auto}
+.cv table{border-collapse:collapse;min-width:100%}
+.cv td{white-space:pre;padding:0 8px 0 0}
+.cv td.n{color:var(--faint);text-align:right;padding:0 8px;width:1%;user-select:none}
+.cv tr.hit td{background:var(--warning-t)}.cv tr.hit td.n{color:var(--warning)}
+.cv tr.add td{color:#8fe0b6}.cv tr.del td{color:#f3a3a6}.cv tr.hunk td{color:var(--accent)}
+.quote{border-left:2px solid var(--border);padding:2px 0 2px 9px;color:var(--fg2);font-size:12px}
+.empty{border:1px dashed var(--input);border-radius:8px;padding:14px 10px;display:flex;flex-direction:column;align-items:center;gap:7px;text-align:center}
+.empty .beaver{width:38px;height:38px;border-radius:9px}
+.tl{display:flex;flex-direction:column;gap:6px}
+.ev{display:grid;grid-template-columns:12px 1fr auto;gap:6px;font-size:12px;align-items:baseline}
+.ev .g{font-size:9px}.ev .t{color:var(--faint);font-size:11px}
+
+/* dispatch dock */
+.dock{border:1px solid var(--border);border-radius:8px;background:var(--card);overflow:hidden}
+.dock.open{border-color:var(--accent-b)}
+.dock.run{border-color:var(--accent-b)}
+.dock.ok{border-color:var(--success-b)}
+.dock .dh{display:flex;align-items:center;gap:6px;padding:6px 6px 6px 9px;cursor:pointer;min-height:34px}
+.dock .db{padding:0 9px 9px;display:flex;flex-direction:column;gap:8px}
+.av{width:18px;height:18px;border-radius:5px;display:grid;place-items:center;font-size:10px;font-weight:700;flex:none;color:#fff}
+.av.claude{background:#c96f43}.av.opencode{background:#4a4a55}.av.codex{background:#2f6f5a}
+.chip{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--dim);min-width:0}
+.dots{display:flex;gap:3px;flex:none}.dots i{width:6px;height:6px;border-radius:50%}
+.menu{position:absolute;margin-top:2px;background:var(--card);border:1px solid var(--input);border-radius:var(--r);padding:3px;z-index:3;box-shadow:0 8px 24px rgba(0,0,0,.5);min-width:140px}
+.menu div{padding:4px 8px;border-radius:4px;font-size:12px;display:flex;gap:6px;align-items:center;cursor:pointer}
+.menu div:hover{background:var(--hover)}
+.rel{position:relative}
+.pair .model{width:44%}
+@container (max-width:239px){.dock .chip .nm{display:none}}
+@container (max-width:259px){.pair{flex-direction:column;align-items:stretch}.pair .model{width:auto}}
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="pane" id="pane"></div>
+  <div class="width" id="w"></div>
+</div>
+
+<script>
+/* ---------------- data ---------------- */
+const SEV = { High:"danger", Medium:"warning", Low:"accent" };
+const GLYPH = { High:"●", Medium:"▲", Low:"◆" };
+const AGENTS = ["claude", "opencode", "codex"];
+const MODELS = ["Agent default", "sonnet", "opus", "haiku"];
+const FINDINGS = {
+  "CB-0007": { id:"CB-0007", sev:"High", type:"security", title:"Socket path is created world-writable before chmod", dir:"crates/code-beaver/src/", file:"server.rs", line:42, patch:false, steered:false,
+    lead:"The socket is bound, then chmod'ed: between the two, any local user can connect and send RPCs." },
+  "CB-0002": { id:"CB-0002", sev:"Medium", type:"logic", title:"A multi-file patch can be left half-applied when a later write fails", dir:"crates/code-beaver/src/", file:"patches.rs", line:116, patch:true, steered:false,
+    lead:"<span class='code'>write_all</span> renames each file in turn. If a later write or rename fails, the checkout keeps part of the patch and the attempt stays <span class='code'>uncertain</span>." },
+  "CB-0009": { id:"CB-0009", sev:"Low", type:"docs", title:"README mentions the removed --port flag", dir:"", file:"README.md", line:88, patch:true, steered:true,
+    lead:"The flag was removed in 0.4; the example fails." },
+  "CB-0011": { id:"CB-0011", sev:"Medium", type:"logic", title:"Token refresh races with logout", dir:"src/auth/", file:"session.ts", line:57, patch:false, steered:false, lead:"" },
+  "CB-0012": { id:"CB-0012", sev:"Low", type:"style", title:"Duplicate error message constant", dir:"src/auth/", file:"errors.ts", line:12, patch:true, steered:false, lead:"" },
+};
+const REVIEWS = [
+  { key:"r1", name:"test review", age:"6d ago", files:4, open:["CB-0007","CB-0002","CB-0009"], closed:1 },
+  { key:"r2", name:"auth refactor", age:"2d ago", files:7, open:["CB-0011","CB-0012"], closed:0 },
+];
+const DETAIL = {
+  problem:"<span class='code'>write_all</span> renames each file in turn. If the second file's write or rename fails after the first file was replaced, the checkout is left with part of the patch. <span class='code'>recover</span> then records the attempt as <span class='code'>uncertain</span>, which blocks every later patch and reset until someone inspects it.",
+  rule:"The whole patch applies or none of it.", ruleSrc:"docs/protocol.md · Exact patches",
+  risk:"A checkout stuck with an uncertain attempt refuses reset until the database is edited by hand.",
+  fix:"Write every temporary file first, then rename them all; if any write fails, delete the temporaries and touch nothing. Keep <span class='code'>uncertain</span> for a failure between renames only.",
+};
+const CODE = [[113,"        std::fs::set_permissions(&temp, perm)?;"],[114,"    }"],[115,"    drop(out);"],[116,"    std::fs::rename(&temp, &p.path)"],[117,"})();"],[118,"if let Err(e) = result {"],[119,"    let _ = std::fs::remove_file(&temp);"]];
+const DIFF = [["hunk","@@ -104,9 +104,13 @@"],["","  let planned = plan(files)?;"],["del","- for p in &planned {"],["del","-     write_temp(p)?; rename(p)?;"],["del","- }"],["add","+ let temps = planned.iter()"],["add","+     .map(write_temp)"],["add","+     .collect::<Result<Vec<_>>>()?;"],["add","+ for t in &temps { rename(t)?; }"]];
+
+/* ---------------- state ---------------- */
+const st = {
+  route:"home", finding:"CB-0002", nav:["CB-0007","CB-0002","CB-0009"], tab:"problem",
+  expanded:{ r1:true, r2:false }, selecting:null, selected:[],
+  docks:{},            // key -> { open, mode, agent, model, fix, worktree, phase: idle|run|done, menu }
+};
+const dock = (key) => st.docks[key] ??= { open:false, mode:"task", agent:"claude", model:"Agent default", fix:"recommended", worktree:false, phase:"idle", menu:null };
+
+/* ---------------- helpers ---------------- */
+const esc = (s) => s.replace(/&/g,"&amp;").replace(/</g,"&lt;");
+const av = (a) => `<span class="av ${a}">${a === "opencode" ? "oc" : a === "codex" ? "cx" : "C"}</span>`;
+const counts = (ids) => ids.reduce((m, id) => (m[FINDINGS[id].sev] = (m[FINDINGS[id].sev] ?? 0) + 1, m), {});
+const sevbar = (c) => { const t = Object.values(c).reduce((a,b)=>a+b,0); return t ? `<div class="sevbar">${["High","Medium","Low"].filter(s=>c[s]).map(s=>`<i style="flex:${c[s]};background:var(--${SEV[s]})"></i>`).join("")}</div>` : ""; };
+const sevbadges = (c) => ["High","Medium","Low"].filter(s=>c[s]).map(s=>`<span class="badge ${SEV[s]}">${GLYPH[s]} ${c[s]} ${s}</span>`).join("");
+const dots = (ids) => `<span class="dots">${ids.map(id=>`<i style="background:var(--${SEV[FINDINGS[id].sev]})"></i>`).join("")}</span>`;
+const MODE = { task:"Fix", plan:"Plan", check:"Check" };
+
+/* ---------------- dispatch dock (one component, review + finding level) ---------------- */
+function Dock(key, ids, level) {
+  const d = dock(key), n = ids.length, many = n > 1;
+  if (d.mode === "plan" && !many) d.mode = "task";
+  const target = level === "finding" ? ids[0] : n ? `${n} ${st.selecting === key ? "selected" : "open"}` : "none";
+  if (d.phase === "run") return `<div class="dock run"><div class="dh"><span class="spin"></span>${av(d.agent)}<span class="t-semi">${d.mode === "check" ? "Checking" : d.mode === "plan" ? "Planning" : "Fixing"}</span>${level==="review"?dots(ids):""}<span class="t-xs t-dim trunc grow">${level==="review"?`${n} · `:""}0:42</span>
+      <button class="ib" title="Open the agent's terminal">↗</button><button class="ib" data-a="cancel" data-k="${key}" title="Cancel">■</button></div>
+      <div class="db" style="padding-top:0"><div class="progress"><i></i></div></div></div>`;
+  if (d.phase === "done") return `<div class="dock ok"><div class="dh">${av(d.agent)}<span class="t-semi t-success">${d.mode === "check" ? "Checked" : d.mode === "plan" ? "Plan ready" : level==="review" ? `${n} fixed` : "Fixed"}</span><span class="t-xs t-dim trunc grow">4m</span>
+      <button class="ib" title="Open the agent's terminal">↗</button><button class="ib" data-a="reset" data-k="${key}" title="Dismiss">✕</button></div></div>`;
+  const head = `<div class="dh" data-a="toggle" data-k="${key}"><span>🦫</span><span class="t-semi">Dispatch</span>
+      <span class="badge ${n?"accent":""}">${level === "finding" ? esc(target) : target}</span>
+      <span class="grow"></span>${d.open ? "" : `<span class="chip">${av(d.agent)}<span class="nm">${MODE[d.mode]}</span></span>`}<span class="t-faint" style="font-size:10px;padding:0 4px">${d.open ? "▲" : "▼"}</span></div>`;
+  if (!d.open) return `<div class="dock">${head}</div>`;
+  const steered = ids.filter((id) => FINDINGS[id].steered).length;
+  const fixRow = d.mode === "check" ? "" : level === "finding"
+    ? `<div class="seg">${["recommended","steered"].map(v => `<span class="${d.fix===v?"on":""} ${v==="steered"&&!FINDINGS[ids[0]].steered?"off":""}" data-a="fix" data-v="${v}" data-k="${key}">${v==="recommended"?"Recommended":"Steered"}</span>`).join("")}</div>`
+    : steered ? `<div class="hrow t-xs t-dim"><span class="badge accent">✎ ${steered} steered</span><span class="badge">${n - steered} recommended</span></div>` : "";
+  return `<div class="dock open">${head}<div class="db">
+    <div class="seg">${["task","plan","check"].map(m => `<span class="${d.mode===m?"on":""} ${m==="plan"&&!many?"off":""}" data-a="mode" data-v="${m}" data-k="${key}">${m==="task"?"🔧 Fix":m==="plan"?"📝 Plan":"🔍 Check"}</span>`).join("")}</div>
+    <div class="hrow pair" style="gap:6px">
+      <div class="rel grow"><div class="select" data-a="menu" data-v="agent" data-k="${key}"><span>${av(d.agent)}${d.agent}</span></div>${d.menu==="agent"?`<div class="menu">${AGENTS.map(a=>`<div data-a="agent" data-v="${a}" data-k="${key}">${av(a)}${a}</div>`).join("")}</div>`:""}</div>
+      <div class="rel model"><div class="select" data-a="menu" data-v="model" data-k="${key}"><span>${d.model}</span></div>${d.menu==="model"?`<div class="menu">${MODELS.map(m=>`<div data-a="model" data-v="${m}" data-k="${key}">${m}</div>`).join("")}</div>`:""}</div>
+    </div>
+    ${fixRow}
+    <div class="hrow between t-xs"><span class="t-dim">New worktree</span><span class="switch ${d.worktree?"on":""}" data-a="wt" data-k="${key}"></span></div>
+    <div class="hrow"><button class="btn solid grow" ${n?"":"disabled style='opacity:.5'"} data-a="send" data-k="${key}">${d.mode==="check"?"Check":"Send"}${level==="review"?` ${n}`:""} → ${d.agent}</button><button class="ib" title="Exact prompt">⌘</button></div>
+  </div></div>`;
+}
+
+/* ---------------- home ---------------- */
+function Home() {
+  const all = REVIEWS.flatMap(r => r.open);
+  const c = counts(all);
+  return `<div class="stack top">
+      <div class="hrow between"><div class="hrow"><span class="beaver"></span><div style="min-width:0"><h2>Code Beaver</h2><div class="br trunc">⎇ main</div></div></div>
+        <div class="hrow" style="gap:2px"><button class="btn solid sm">＋ Review</button><button class="ib" title="Refresh">↻</button><button class="ib" title="Settings">⚙</button></div></div>
+      <div class="stats">${["High","Medium","Low"].map(s => `<div class="stat ${c[s] ? "" : "zero"}"><b style="${c[s] ? `color:var(--${SEV[s]})` : ""}">${c[s] ?? 0}</b><span>${GLYPH[s]} ${s}</span></div>`).join("")}</div>
+    </div>
+    <div class="stack xs"><div class="over-lbl">Reviews · ${REVIEWS.length}</div><div>${REVIEWS.map(Section).join("")}</div></div>`;
+}
+function Section(r) {
+  const open = st.expanded[r.key], sel = st.selecting === r.key;
+  const c = counts(r.open);
+  const glyphs = ["High","Medium","Low"].filter(s=>c[s]).map(s=>`<span style="color:var(--${SEV[s]})">${GLYPH[s]}${c[s]}</span>`).join(" ");
+  const chips = (f) => `${f.patch ? " · patch" : ""}${f.steered ? " · steered" : ""}`;
+  const rows = sel
+    ? r.open.map(id => { const f = FINDINGS[id], on = st.selected.includes(id); return `<div class="li check ${on?"sel":""}"><span class="cb ${on?"on":""}" data-a="pick" data-v="${id}"></span><div class="grow"><div class="t">${esc(f.title)}</div><div class="d trunc">${f.id} · ${f.file}:${f.line}</div></div></div>`; }).join("")
+    : r.open.map(id => { const f = FINDINGS[id]; return `<div class="li" data-a="open" data-v="${id}" data-r="${r.key}"><span class="ic" style="color:var(--${SEV[f.sev]})">${GLYPH[f.sev]}</span><div class="grow"><div class="t">${esc(f.title)}</div><div class="d trunc">${f.id} · ${f.file}:${f.line}${chips(f)}</div></div></div>`; }).join("");
+  const ids = sel ? st.selected : r.open;
+  return `<div class="coll ${open?"open":""}">
+    <div class="ch" data-a="expand" data-v="${r.key}"><span class="chev">▶</span><div class="grow"><div class="tt trunc">${r.name}</div><div class="dd">${r.open.length} open · ${r.age} · ${r.files} files</div></div></div>
+    <div class="cb_">
+      <div class="meta">${sevbar(c)}<span class="t-xs" style="white-space:nowrap">${glyphs}</span><span class="t-xs t-dim" style="white-space:nowrap">${r.closed}/${r.open.length + r.closed} closed</span></div>
+      <div class="hrow between"><span class="t-xs t-faint">${sel ? `${st.selected.length} selected` : ""}</span>
+        <div class="hrow" style="gap:0"><button class="ib" data-a="select" data-v="${r.key}" title="Select findings" style="${sel?"color:var(--accent);background:var(--accent-t)":""}">☑</button><button class="ib" title="Open review">📖</button><button class="ib" title="Rename">✎</button><button class="ib" title="Export">⤓</button><button class="ib" title="Resolve all & dissolve">⚡</button><button class="ib" title="Dissolve">🗑</button></div></div>
+      ${sel ? `<div class="hrow wrap"><button class="btn sm" data-a="all" data-v="${r.key}">All</button><button class="btn sm" data-a="none">None</button><span class="grow"></span><button class="btn sm ghost" data-a="select" data-v="${r.key}">Done</button></div>` : ""}
+      <div class="list">${rows}</div>
+      ${sel ? `<div class="hrow wrap"><button class="btn sm">✓ Mark resolved</button><button class="btn sm">Ignore</button><button class="btn sm">Defer</button></div>` : ""}
+      ${Dock(r.key, ids, "review")}
+      ${r.closed ? `<button class="btn ghost sm" style="align-self:flex-start">Show ${r.closed} closed</button>` : ""}
+    </div></div>`;
+}
+
+/* ---------------- finding detail ---------------- */
+const TABS = [["problem","⚠","Problem"],["code","</>","Code"],["fix","🔧","Fix",""],["steer","✎","Steer"],["explain","💡","Explain"],["log","◷","Log","3"]];
+const cv = (rows, h) => `<div class="cv">${h?`<div class="h">${h}</div>`:""}<div class="s"><table>${rows}</table></div></div>`;
+const TAB = {
+  problem: () => `<div class="stack md"><div style="font-size:12.5px;color:var(--fg2)">${DETAIL.problem}</div>
+    <div class="callout neutral"><span class="ic">§</span><span><b>Rule</b>${DETAIL.rule}<br><span class="link t-xs">${DETAIL.ruleSrc}</span></span></div>
+    <div class="callout danger"><span class="ic">⚠</span><span><b>If left</b>${DETAIL.risk}</span></div></div>`,
+  code: () => `<div class="stack md">${cv(CODE.map(([n,t]) => `<tr class="${n===116?"hit":""}"><td class="n">${n}</td><td>${esc(t)}</td></tr>`).join(""), `<span>patches.rs</span><span class="t-success" style="font-size:10.5px;margin-right:4px">unchanged</span>`)}
+    <div class="stack xs"><span class="lbl">Reviewer quoted</span><div class="quote" style="font-family:var(--mono);font-size:11px">std::fs::rename(&amp;temp, &amp;p.path)</div></div>
+    <dl class="kv"><dt>Reported</dt><dd>test review · 6d ago</dd><dt>Seen</dt><dd>1 review</dd></dl>
+    <button class="btn sm" style="align-self:flex-start">⎇ Line history</button></div>`,
+  fix: () => `<div class="stack md"><div class="callout success"><span class="ic">✓</span><span><b>Recommended</b>${DETAIL.fix}</span></div>
+    ${cv(DIFF.map(([k,t]) => `<tr class="${k}"><td style="padding-left:8px">${esc(t)}</td></tr>`).join(""), `<span>Patch · patches.rs</span><span class="badge success" style="margin-right:2px">applies</span>`)}
+    <div class="hrow"><button class="btn sm">✓ Check</button><button class="btn sm">Apply to 1 file</button></div></div>`,
+  steer: () => `<div class="stack md"><div class="stack xs"><div class="hrow between"><span class="lbl">Suggested fix</span><button class="btn ghost sm">↧ Start from this</button></div><div class="quote">${DETAIL.fix}</div></div>
+    <div class="stack xs"><span class="lbl">Your steering</span><textarea placeholder="Return a typed error instead of panicking; keep the public API."></textarea></div>
+    <div class="hrow"><button class="btn solid sm">Save</button><button class="btn ghost sm">Clear</button></div></div>`,
+  explain: () => `<div class="empty"><span class="beaver"></span><span class="t-semi">Not drawn yet</span><button class="btn solid sm">💡 Explain</button><span class="t-xs t-faint">page · board</span></div>`,
+  log: () => `<div class="tl"><div class="ev"><span class="g t-warning">●</span><span>Reported · <span class="t-dim">test review</span></span><span class="t">6d</span></div>
+    <div class="ev"><span class="g t-accent">●</span><span>Patch checked · <span class="t-success">applies</span></span><span class="t">2h</span></div>
+    <div class="ev"><span class="g t-dim">●</span><span>Steering saved</span><span class="t">1h</span></div></div>`,
+};
+function Finding() {
+  const f = FINDINGS[st.finding], i = st.nav.indexOf(f.id);
+  return `<div class="hrow between"><button class="btn ghost sm" style="padding:0 4px" data-a="home">‹ Back</button>
+      <div class="hrow" style="gap:0"><span class="t-xs t-faint" style="margin-right:4px">${i+1} / ${st.nav.length}</span><button class="ib" data-a="step" data-v="-1">‹</button><button class="ib" data-a="step" data-v="1">›</button></div></div>
+    <div class="fc ${f.sev}">
+      <section>
+        <div class="over"><span class="badge ${SEV[f.sev]}">${GLYPH[f.sev]} ${f.sev}</span><span class="badge">${f.type}</span><span class="grow"></span><span class="t-faint t-xs" style="font-family:var(--mono)">${f.id}</span></div>
+        <h3 class="title">${esc(f.title)}</h3>
+        <a class="loc" title="Open in editor"><span class="d">${f.dir}</span><span class="f">${f.file}:${f.line}</span></a>
+      </section>
+      ${f.lead ? `<section><div class="lead">${f.lead}</div></section>` : ""}
+      <section class="foot"><span class="hrow t-xs t-dim grow" style="gap:8px">${f.patch ? "⚑ patch" : ""}${f.steered ? `<span class="t-accent">✎ steered</span>` : ""}</span>
+        <button class="ib" title="Mark resolved">✓</button><button class="ib" title="Check if still present">↻</button><button class="ib" title="Explain">💡</button><button class="ib" title="Ignore · Defer · Copy">⋯</button></section>
+    </div>
+    <div><div class="tabs">${TABS.map(([k,ic,l,n]) => `<button class="tab ${k===st.tab?"on":""}" data-a="tab" data-v="${k}" title="${l}">${esc(ic)}<span class="tl">${l}</span>${n?`<span class="n">${n}</span>`:""}</button>`).join("")}</div></div>
+    ${TAB[st.tab]()}
+    ${Dock("f:" + f.id, [f.id], "finding")}`;
+}
+
+/* ---------------- render + events ---------------- */
+const pane = document.getElementById("pane");
+function render() { pane.innerHTML = `<div class="pb">${st.route === "home" ? Home() : Finding()}</div>`; }
+pane.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-a]"); if (!el) return;
+  const a = el.dataset.a, v = el.dataset.v, k = el.dataset.k, d = k ? dock(k) : null;
+  if (d && a !== "menu") d.menu = null;
+  switch (a) {
+    case "expand": st.expanded[v] = !st.expanded[v]; break;
+    case "open": { const r = REVIEWS.find(x => x.key === el.dataset.r); st.nav = r.open; st.finding = v; st.route = "finding"; pane.scrollTop = 0; break; }
+    case "home": st.route = "home"; break;
+    case "step": { const i = (st.nav.indexOf(st.finding) + Number(v) + st.nav.length) % st.nav.length; st.finding = st.nav[i]; break; }
+    case "tab": st.tab = v; break;
+    case "select": st.selecting = st.selecting === v ? null : v; st.selected = []; break;
+    case "pick": st.selected = st.selected.includes(v) ? st.selected.filter(x => x !== v) : [...st.selected, v]; break;
+    case "all": st.selected = [...REVIEWS.find(x => x.key === v).open]; break;
+    case "none": st.selected = []; break;
+    case "toggle": d.open = !d.open; break;
+    case "mode": if (!el.classList.contains("off")) d.mode = v; break;
+    case "fix": if (!el.classList.contains("off")) d.fix = v; break;
+    case "menu": d.menu = d.menu === v ? null : v; break;
+    case "agent": d.agent = v; break;
+    case "model": d.model = v; break;
+    case "wt": d.worktree = !d.worktree; break;
+    case "send": d.phase = "run"; d.open = false; setTimeout(() => { d.phase = "done"; render(); }, 3500); break;
+    case "cancel": d.phase = "idle"; break;
+    case "reset": d.phase = "idle"; break;
+  }
+  render();
+});
+new ResizeObserver(([e]) => { document.getElementById("w").textContent = `${Math.round(e.contentRect.width + 2)} px · drag the corner ↘`; }).observe(pane);
+render();
+</script>
+</body>
+</html>
