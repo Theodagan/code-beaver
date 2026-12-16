@@ -22,6 +22,7 @@ import { applyReviewToolPermissions } from "./agent-permissions.ts"
 import { applyAgentInstructions, loadAgentInstructions, type AgentInstructionFiles } from "./agent-instructions"
 import type { CheckoutSettings } from "../../contracts/review.ts"
 import { withSettingsDefaults } from "../../main/effective-store"
+import { connectDaemon } from "./connect-daemon"
 export { applyReviewToolPermissions } from "./agent-permissions.ts"
 
 /**
@@ -66,6 +67,9 @@ export function createCodeBeaverV2Server() {
     id: "code-beaver",
     async setup(ctx) {
       const instructions = await loadAgentInstructions(ctx.options?.agentInstructions, ctx.location.directory)
+      // Resolve the backend before registering hooks. A failed shared-daemon startup
+      // must not register a half-initialized plugin or create a separate findings pool.
+      const daemon = await connectDaemon(ctx.options ?? {}, findDaemonBinary, (binary) => new DaemonClient(binary))
       const queue = createRequestQueue()
       let emitChanged = async (_sessionID: string): Promise<unknown> => undefined
       const changed = (sessionID: string) => emitChanged(sessionID).catch(() => undefined)
@@ -80,29 +84,29 @@ export function createCodeBeaverV2Server() {
         if (Array.isArray(event.messages))
           event.messages.push({ role: "user", content: [{ type: "text", text }] } as (typeof event.messages)[number])
       })
-      // The Code Beaver daemon stores checkout documents so Orca and the CLI share this pool.
-      // Unreachable (or `daemon: false`): the plugin keeps its own store, as before.
-      const binary = ctx.options?.daemon === false ? undefined : findDaemonBinary(ctx.options?.daemonPath || (typeof ctx.options?.daemon === "string" ? ctx.options.daemon : undefined))
-      let daemon: DaemonClient | undefined = binary ? new DaemonClient(binary) : undefined
-      try {
-        await daemon?.connect()
-      } catch (error) {
-        debugLog(`daemon unavailable, using opencode storage: ${String(error)}`)
-        daemon?.close()
-        daemon = undefined
-      }
       const storage = daemon ? createDaemonStorage(daemon, ctx.storage as never) : ctx.storage
       const pluginOptions: CodeBeaverPluginOptions = ctx.options ?? {}
-      const { checkouts, findings, dispatch, patches, defer, reports, reviews, maintenance, checks, history, explainer } =
-        composeServer(
-          ctx,
-          undefined,
-          changed,
-          queue,
-          (sessionID, text) => pendingPlanContext.set(sessionID, text),
-          storage,
-          pluginOptions,
-        )
+      const {
+        checkouts,
+        findings,
+        dispatch,
+        patches,
+        defer,
+        reports,
+        reviews,
+        maintenance,
+        checks,
+        history,
+        explainer,
+      } = composeServer(
+        ctx,
+        undefined,
+        changed,
+        queue,
+        (sessionID, text) => pendingPlanContext.set(sessionID, text),
+        storage,
+        pluginOptions,
+      )
       const checkout = await checkouts.resolve(ctx.location.directory)
       // Tasks cannot outlive the process that ran them: settle what a previous process left open.
       await queue.run("control", () => dispatch.recover(checkout)).catch(() => undefined)
@@ -178,7 +182,15 @@ export function createCodeBeaverV2Server() {
                 const created = (await ctx.session.create({
                   title,
                   agent,
-                  ...(model ? { model: { providerID: model.providerID, id: model.modelID, ...(model.variant ? { variant: model.variant } : {}) } } : {}),
+                  ...(model
+                    ? {
+                        model: {
+                          providerID: model.providerID,
+                          id: model.modelID,
+                          ...(model.variant ? { variant: model.variant } : {}),
+                        },
+                      }
+                    : {}),
                   location: { directory },
                 } as never)) as { id?: string; data?: { id?: string } }
                 const id = created?.id ?? created?.data?.id
@@ -189,10 +201,21 @@ export function createCodeBeaverV2Server() {
                 const listed = (await ctx.session.list({ directory, limit: 20, order: "desc" } as never)) as {
                   data?: { id: string; title?: string; agent?: string; time?: { updated?: number; created?: number } }[]
                 }
-                const active = await (ctx.session as unknown as { active?: () => Promise<unknown> }).active?.().catch(() => undefined)
+                const active = await (ctx.session as unknown as { active?: () => Promise<unknown> })
+                  .active?.()
+                  .catch(() => undefined)
                 const busy = new Set(
-                  (Array.isArray(active) ? active : Array.isArray((active as { data?: unknown[] })?.data) ? (active as { data: unknown[] }).data : [])
-                    .map((entry) => (typeof entry === "string" ? entry : (entry as { id?: string; sessionID?: string })?.sessionID ?? (entry as { id?: string })?.id))
+                  (Array.isArray(active)
+                    ? active
+                    : Array.isArray((active as { data?: unknown[] })?.data)
+                      ? (active as { data: unknown[] }).data
+                      : []
+                  )
+                    .map((entry) =>
+                      typeof entry === "string"
+                        ? entry
+                        : ((entry as { id?: string; sessionID?: string })?.sessionID ?? (entry as { id?: string })?.id),
+                    )
                     .filter(Boolean),
                 )
                 return (listed?.data ?? []).map((session) => ({
@@ -200,19 +223,27 @@ export function createCodeBeaverV2Server() {
                   ...(session.title ? { title: session.title } : {}),
                   ...(session.agent ? { agent: String(session.agent) } : {}),
                   busy: busy.has(session.id),
-                  ...(session.time?.updated ?? session.time?.created ? { updatedAt: session.time?.updated ?? session.time?.created } : {}),
+                  ...((session.time?.updated ?? session.time?.created)
+                    ? { updatedAt: session.time?.updated ?? session.time?.created }
+                    : {}),
                 }))
               },
               async agents() {
-                const listed = (await ctx.agent.list()) as unknown as { data?: { id: string; mode?: string; hidden?: boolean }[] } | { id: string; mode?: string; hidden?: boolean }[]
+                const listed = (await ctx.agent.list()) as unknown as
+                  | { data?: { id: string; mode?: string; hidden?: boolean }[] }
+                  | { id: string; mode?: string; hidden?: boolean }[]
                 const all = Array.isArray(listed) ? listed : (listed?.data ?? [])
-                return all.filter((agent) => !agent.hidden && ["primary", "all"].includes(agent.mode ?? "")).map((agent) => String(agent.id))
+                return all
+                  .filter((agent) => !agent.hidden && ["primary", "all"].includes(agent.mode ?? ""))
+                  .map((agent) => String(agent.id))
               },
             },
           })
         : undefined
       await companion?.start()
-      debugLog(`setup: daemon ${daemon ? "connected" : "unavailable (opencode storage)"}; companion ${JSON.stringify(companion?.status() ?? null)}`)
+      debugLog(
+        `setup: daemon ${daemon ? "connected" : "unavailable (opencode storage)"}; companion ${JSON.stringify(companion?.status() ?? null)}`,
+      )
       const exclude = Array.isArray(ctx.options?.toolGrantExclude)
         ? ctx.options.toolGrantExclude.filter((id): id is string => typeof id === "string")
         : []

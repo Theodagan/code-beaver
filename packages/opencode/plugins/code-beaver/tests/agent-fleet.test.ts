@@ -36,7 +36,7 @@ describe("public agent fleet", () => {
     const sherlock = agents.find((agent) => agent.id === "Sherlock")!
     expect(sherlock.definition.mode).toBe("primary")
     expect(sherlock.definition.steps).toBe(50)
-    for (const action of ["code_beaver_review_capture", "code_beaver_review_publish", "code_beaver_explain_publish"]) {
+    for (const action of ["code_beaver_review_capture", "code_beaver_review_publish", "code_beaver_explain_prepare", "code_beaver_explain_publish"]) {
       expect(sherlock.definition.permissions).toContainEqual({ action, resource: "*", effect: "allow" })
     }
     expect(sherlock.text).toContain("Sherlock owns every review, audit, diagnosis, and evaluative conclusion")

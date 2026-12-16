@@ -3,8 +3,9 @@
 Captured code reviews and retained findings inside opencode: the sidebar, the review panel,
 chat finding cards, dispatch of fixes to agents, the `code_beaver_*` tools and the Code Beaver
 skills. The plugin server runs reviews, finding operations and native explainers on its own.
-When the [Code Beaver daemon](../../README.md) is available, opencode, Orca and the CLI share
-one findings pool per checkout and branch; otherwise the plugin uses OpenCode storage.
+When the [Code Beaver daemon](../../README.md) is selected, opencode, Orca and the CLI share
+one findings pool per checkout and branch. Use `daemon: true` to require sharing, or
+`daemon: false` to select standalone OpenCode storage explicitly.
 
 ## What is here
 
@@ -43,8 +44,9 @@ opencode.example.json   what to add to your opencode configuration
 
 5. Restart opencode. The daemon connection is selected at startup; when connected, all services,
    including maintenance and explainer publication, use the shared checkout store. A connection
-   failure after startup is reported rather than silently switching stores. If the plugin started
-   without a daemon and you later install/start one, restart opencode to connect it.
+   failure, including the initial connection, is reported rather than silently switching stores.
+   A missing binary also prevents startup. Standalone operation requires `daemon: false`;
+   storage mode never changes implicitly. Reload after changing modes.
 
 Existing OpenCode findings are not imported into the daemon. A clean break is supported;
 the package neither migrates nor deletes your old records automatically.
@@ -55,14 +57,20 @@ the package neither migrates nor deletes your old records automatically.
 |---|---|---|
 | `findingRetentionDays` | 30 | Days findings and evidence are kept |
 | `toolGrantExclude` | `[]` | Agents that do not get the Code Beaver tools |
-| `daemonPath` | PATH | Where the `code-beaver` binary is |
-| `daemon` | `true` | `false` keeps findings in opencode's own storage (not shared with Orca) |
+| `daemonPath` | discovery | Explicit binary path; an invalid path is an error, never a fallback to another binary |
+| `daemon` | `true` | Requires sharing; `false` selects standalone storage; a string specifies the binary path |
 | `explainerOutputs` | `["html", "excalidraw"]` | Native explainer files; also supports `markdown` |
 | `agentInstructions` | `{}` | Agent ID → ordered private instruction file paths |
 
 Checkout settings override JSON defaults. Display preferences merge per field; roles, model
 provider restrictions, report language and companion requests all read the same effective defaults.
 JSON defaults are never copied into stored checkout preferences.
+
+Finding Explain requests expire after 30 minutes and pin the checkout, reset epoch, finding
+version and current-source fingerprint. Publication requires the brief's `requestID`; stale
+requests must be prepared and investigated again. Outputs label source frames as current
+checkout code, distinct from historical review evidence. Plannotator is a separate private
+presentation workflow and is not required by the public plugin.
 
 ## Sherlock
 

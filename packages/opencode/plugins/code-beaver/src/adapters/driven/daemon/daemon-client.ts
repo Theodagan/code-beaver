@@ -25,11 +25,12 @@ function executable(file: string): boolean {
  * folders, then a build of this repository (packages/opencode sits next to the Rust workspace).
  */
 export function findDaemonBinary(configured?: unknown): string | undefined {
+  if (typeof configured === "string" && configured.trim())
+    return executable(configured.trim()) ? configured.trim() : undefined
   const here = path.dirname(fileURLToPath(import.meta.url))
   const repo = path.resolve(here, "../../../../../../../..")
   const home = os.homedir()
   return [
-    typeof configured === "string" && configured.trim() ? configured.trim() : "",
     ...(process.env.PATH ?? "").split(path.delimiter).map((dir) => (dir ? path.join(dir, "code-beaver") : "")),
     path.join(home, ".cargo", "bin", "code-beaver"),
     "/opt/homebrew/bin/code-beaver",
@@ -117,7 +118,13 @@ export class DaemonClient {
       const line = this.buffer.slice(0, newline)
       this.buffer = this.buffer.slice(newline + 1)
       if (!line.trim()) continue
-      let message: { id?: number | null; method?: string; params?: unknown; result?: unknown; error?: { message: string } }
+      let message: {
+        id?: number | null
+        method?: string
+        params?: unknown
+        result?: unknown
+        error?: { message: string }
+      }
       try {
         message = JSON.parse(line)
       } catch {

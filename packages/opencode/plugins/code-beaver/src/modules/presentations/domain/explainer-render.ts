@@ -1,4 +1,4 @@
-import type { ExplainSpec, ResolvedFrame } from "../../../contracts/explainer"
+import type { ExplainSpec, ResolvedFrame, ExplainProvenance } from "../../../contracts/explainer"
 
 export interface ExplainSubject {
   id: string
@@ -8,7 +8,12 @@ export interface ExplainSubject {
   line: number | string
   patch?: string
   createdAt: string
+  provenance?: ExplainProvenance
 }
+const sourceLabel = (subject: ExplainSubject) =>
+  subject.provenance
+    ? `Current checkout source (not historical review source) · finding version ${subject.provenance.findingVersion} · epoch ${subject.provenance.epoch} · source ${subject.provenance.sourceFingerprint}`
+    : "Current checkout source (not historical review source)"
 const esc = (value: string) =>
   value
     .replace(/&/g, "&amp;")
@@ -115,13 +120,14 @@ export function explainHtml(subject: ExplainSubject, spec: ExplainSpec, frames: 
   const pre = (value: string) => `<pre>${esc(value)}</pre>`
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(subject.id)} · ${esc(subject.title)}</title><style>
 html{color-scheme:light dark;font:16px/1.6 sans-serif;background:#fafaf8;color:#202823}body{max-width:1100px;margin:auto;padding:32px}h1{font-size:30px}h2{margin-top:42px}pre{overflow:auto;padding:16px;background:#edf0eb;border-radius:8px;white-space:pre}p{white-space:pre-wrap}article{border:1px solid #87978b;border-radius:8px;padding:18px;margin:18px 0}.diagram{overflow:auto}svg{max-width:none}svg text{font:13px sans-serif;fill:currentColor}svg marker path{fill:currentColor}.edge{fill:none;stroke:currentColor;stroke-width:1.5}.node{fill:#e3eae3;stroke:#596e60;stroke-width:1.5}.failure{fill:#ffe0dc;stroke:#a13b2e}.fix{fill:#d9efdf;stroke:#276c40}.external{stroke-dasharray:5 3}.metadata{color:#58685d}.code-line{display:block}.marked{background:#ffde9a;color:#202823}@media(prefers-color-scheme:dark){html{background:#17201b;color:#e6eee8}pre{background:#101812}.metadata{color:#b4c6b8}.node{fill:#293d31;stroke:#a7bfae}.failure{fill:#5e2824;stroke:#f6a397}.fix{fill:#204b30;stroke:#9ed6ae}}
-</style><main><h1>${esc(subject.id)} · ${esc(subject.title)}</h1><p class="metadata">${esc(subject.severity)} · ${esc(subject.file)}:${esc(String(subject.line))} · ${esc(subject.createdAt)}</p><h2>The problem in plain words</h2><p>${esc(spec.summary)}</p><h2>Where it happens</h2>${frames.map((f, i) => `<article><h3>${i + 1}. ${esc(f.title)}</h3><p class="metadata">${esc(f.file)}:${f.line} · ${f.role}</p>${f.note ? `<p>${esc(f.note)}</p>` : ""}<pre>${f.code.map((line, j) => `<span class="code-line${marked(f, f.start + j) ? " marked" : ""}">${esc(String(f.start + j).padStart(4) + " │ " + line)}</span>`).join("")}</pre></article>`).join("")}${spec.flow ? `<h2>How it flows</h2><div class="diagram">${flowSvg(spec.flow)}</div>` : ""}${spec.sequence ? `<h2>Who talks to whom</h2><div class="diagram">${sequenceSvg(spec.sequence)}</div>` : ""}${spec.fix ? `<h2>The fix</h2><p>${esc(spec.fix.summary)}</p>${spec.fix.code ? pre(spec.fix.code) : ""}` : ""}${subject.patch ? `<h2>Captured proposed patch</h2>${pre(subject.patch)}` : ""}${spec.reproduce?.length ? `<h2>Reproduce it</h2><ol>${spec.reproduce.map((step) => `<li>${esc(step)}</li>`).join("")}</ol>` : ""}</main></html>`
+</style><main><h1>${esc(subject.id)} · ${esc(subject.title)}</h1><p class="metadata">${esc(subject.severity)} · ${esc(subject.file)}:${esc(String(subject.line))} · ${esc(subject.createdAt)}</p><p class="metadata">${esc(sourceLabel(subject))}</p><h2>The problem in plain words</h2><p>${esc(spec.summary)}</p><h2>Where it happens</h2>${frames.map((f, i) => `<article><h3>${i + 1}. ${esc(f.title)}</h3><p class="metadata">${esc(f.file)}:${f.line} · ${f.role}</p>${f.note ? `<p>${esc(f.note)}</p>` : ""}<pre>${f.code.map((line, j) => `<span class="code-line${marked(f, f.start + j) ? " marked" : ""}">${esc(String(f.start + j).padStart(4) + " │ " + line)}</span>`).join("")}</pre></article>`).join("")}${spec.flow ? `<h2>How it flows</h2><div class="diagram">${flowSvg(spec.flow)}</div>` : ""}${spec.sequence ? `<h2>Who talks to whom</h2><div class="diagram">${sequenceSvg(spec.sequence)}</div>` : ""}${spec.fix ? `<h2>The fix</h2><p>${esc(spec.fix.summary)}</p>${spec.fix.code ? pre(spec.fix.code) : ""}` : ""}${subject.patch ? `<h2>Captured proposed patch</h2>${pre(subject.patch)}` : ""}${spec.reproduce?.length ? `<h2>Reproduce it</h2><ol>${spec.reproduce.map((step) => `<li>${esc(step)}</li>`).join("")}</ol>` : ""}</main></html>`
 }
 
 export function explainMarkdown(subject: ExplainSubject, spec: ExplainSpec, frames: ResolvedFrame[]): string {
   const sections = [
     `# ${subject.id} · ${subject.title}`,
     `**${subject.severity}** · ${subject.file}:${subject.line} · generated ${subject.createdAt}`,
+    sourceLabel(subject),
     "## The problem in plain words",
     spec.summary,
     "## Where it happens",
@@ -224,6 +230,7 @@ export function explainBoard(subject: ExplainSubject, spec: ExplainSpec, frames:
     return height + 20
   }
   let top = addText("title", `${subject.id} · ${subject.title}`, 30, 20, 1400, 24)
+  top += addText("provenance", sourceLabel(subject), 30, top, 1400, 14)
   top += addText("summary", spec.summary, 30, top)
   let left = top
   if (spec.flow) {

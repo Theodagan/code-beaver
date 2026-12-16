@@ -31,14 +31,26 @@ import { createExplainerService } from "../modules/presentations/api"
 import { createExplainerFiles } from "../modules/presentations/adapters/driven/explainer-files.adapter"
 
 export function wireExplainerService(store: ReviewStore, now?: Clock) {
-  return createExplainerService({ store, checkouts: createCheckoutResolver(), files: createExplainerFiles() }, now)
+  return createExplainerService(
+    {
+      store,
+      checkouts: createCheckoutResolver(),
+      files: createExplainerFiles(),
+      source: createReviewSourceAdapter(undefined, now),
+    },
+    now,
+  )
 }
 
 export function wireCodeHistoryService(storage: JsonStorage | ReviewStore) {
   return createCodeHistoryService({ store: storeOf(storage), history: createGitCodeHistory() })
 }
 
-export function wireFindingCheckService(host: SessionHost & AgentHost, storage: JsonStorage | ReviewStore, now?: Clock) {
+export function wireFindingCheckService(
+  host: SessionHost & AgentHost,
+  storage: JsonStorage | ReviewStore,
+  now?: Clock,
+) {
   return createFindingCheckService({
     store: storeOf(storage, now),
     sessions: createCheckSession(host),
@@ -163,7 +175,11 @@ export function wireReportExportService(storage: JsonStorage | ReviewStore, now?
   return createReportExportService({ store: storeOf(storage, now), reports: createReportExporter() }, now)
 }
 
-export function wireMaintenanceService(host: SessionHost & Pick<Plugin.Context, "storage">, now?: Clock, store?: ReviewStore) {
+export function wireMaintenanceService(
+  host: SessionHost & Pick<Plugin.Context, "storage">,
+  now?: Clock,
+  store?: ReviewStore,
+) {
   return createMaintenanceService(
     {
       store: store ?? createCheckoutStore(host.storage, now),

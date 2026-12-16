@@ -1,3 +1,4 @@
+import { createReviewSourceAdapter } from "../src/modules/reviews/adapters/driven/review-source.adapter"
 import { expect, test } from "bun:test"
 import { mkdtemp, writeFile, readFile, mkdir, symlink, rm } from "node:fs/promises"
 import os from "node:os"
@@ -111,12 +112,19 @@ test("standalone server publishes every native output from actual source and ret
       state.settings.explainerOutputs = ["html", "excalidraw", "markdown"]
     })
     const service = createExplainerService(
-      { store, checkouts: { resolve: async () => context }, files: createExplainerFiles() },
+      {
+        store,
+        checkouts: { resolve: async () => context },
+        files: createExplainerFiles(),
+        source: createReviewSourceAdapter(),
+      },
       () => 100,
     )
-    expect(await service.brief(directory, "CB-0001")).toContain("code-beaver-explain")
+    const brief = await service.brief(directory, "CB-0001")
+    expect(brief).toContain("code-beaver-explain")
+    const requestID = /Explain request ID: ([^\n]+)/.exec(brief)![1]!
     const before = (await store.get(context)).findings[0]!
-    const result = await service.publish(directory, "CB-0001", spec, "Sherlock")
+    const result = await service.publish(directory, "CB-0001", spec, "Sherlock", requestID)
     expect(Object.keys(result.outputs).sort()).toEqual(["excalidraw", "html", "markdown"])
     const html = await readFile(path.join(directory, result.outputs.html!), "utf8")
     expect(html).toContain("real source")
@@ -140,9 +148,17 @@ test("standalone server publishes every native output from actual source and ret
         location: { directory },
         tool: { transform: async (fn: any) => fn({ add: (t: any) => tools.push(t) }) },
       } as never,
-      { explainer: service } as never,
+      { explainer: service, assertSession: async () => context, changed: async () => {} } as never,
     )
     expect(tools.some((t) => t.name === "code_beaver_explain_publish")).toBe(true)
+    const prepared = await tools
+      .find((t) => t.name === "code_beaver_explain_prepare")
+      .execute({ findingId: "CB-0001" }, { sessionID: "parent", agent: "Sherlock" })
+    const freshRequestID = /Explain request ID: ([^\n]+)/.exec(prepared.content)![1]!
+    const published = await tools
+      .find((t) => t.name === "code_beaver_explain_publish")
+      .execute({ requestID: freshRequestID, findingId: "CB-0001", spec }, { sessionID: "parent", agent: "Sherlock" })
+    expect(published.content).toContain("Explainer published for CB-0001")
   } finally {
     await rm(directory, { recursive: true, force: true })
   }
@@ -164,13 +180,20 @@ test("native renderer rejects bad specs, missing lines, traversal and source/out
     await symlink(directory, path.join(directory, ".code-beaver"))
     await expect(files.write(directory, "CB-0001.html", "content")).rejects.toThrow("real directories")
     const { store, context } = await seed(fakeHost(directory).storage, directory)
-    const service = createExplainerService({ store, checkouts: { resolve: async () => context }, files })
+    const service = createExplainerService({
+      store,
+      checkouts: { resolve: async () => context },
+      files,
+      source: createReviewSourceAdapter(),
+    })
+    const requestID = /Explain request ID: ([^\n]+)/.exec(await service.brief(directory, "CB-0001"))![1]!
     await expect(
       service.publish(
         directory,
         "CB-0001",
         { ...spec, frames: [{ ...spec.frames[0], file: "source.ts", line: 2 }] },
         "agent",
+        requestID,
       ),
     ).rejects.toThrow("past the end")
     expect((await store.get(context)).findings[0]!.explainer).toBeUndefined()

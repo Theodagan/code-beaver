@@ -1,3 +1,4 @@
+import { createReviewSourceAdapter } from "../src/modules/reviews/adapters/driven/review-source.adapter"
 // The opencode plugin against the real Code Beaver daemon (Rust): daemon-backed storage, the
 // companion-mode formula and lifecycle, and an Orca review claimed and run in an opencode session.
 // Needs the daemon binary: CODE_BEAVER_BIN, or a build of this repository (cargo build).
@@ -26,7 +27,12 @@ const repo = path.resolve(import.meta.dir, "../../../../..")
 const binary = process.env.CODE_BEAVER_BIN ?? path.join(repo, "target", "debug", "code-beaver")
 // Unix socket paths are short: keep the daemon's home under /tmp.
 const home = mkdtempSync("/tmp/cbo-")
-const env = { ...process.env, CODE_BEAVER_HOME: home, CODE_BEAVER_SOCKET: path.join(home, "d.sock"), CODE_BEAVER_IDLE_SECONDS: "60" }
+const env = {
+  ...process.env,
+  CODE_BEAVER_HOME: home,
+  CODE_BEAVER_SOCKET: path.join(home, "d.sock"),
+  CODE_BEAVER_IDLE_SECONDS: "60",
+}
 let checkoutDir = ""
 
 const until = async (check: () => boolean | Promise<boolean>, what: string, ms = 3000) => {
@@ -85,11 +91,17 @@ describe("companion mode formula", () => {
         }
   })
   test("a workspace registered as a parent folder covers the checkout", () => {
-    expect(companionStatus({ connected: true, processInOrca: false, directory: "/work/repo/sub", hosts: [orca] }).companion).toBe(true)
+    expect(
+      companionStatus({ connected: true, processInOrca: false, directory: "/work/repo/sub", hosts: [orca] }).companion,
+    ).toBe(true)
   })
   test("model references", () => {
     expect(parseModelRef("")).toBeUndefined()
-    expect(parseModelRef("anthropic/claude-sonnet#high")).toEqual({ providerID: "anthropic", modelID: "claude-sonnet", variant: "high" })
+    expect(parseModelRef("anthropic/claude-sonnet#high")).toEqual({
+      providerID: "anthropic",
+      modelID: "claude-sonnet",
+      variant: "high",
+    })
     expect(() => parseModelRef("sonnet")).toThrow(/provider\/model/)
   })
 })
@@ -99,27 +111,59 @@ describe("daemon-backed storage", () => {
     const daemon = client()
     await daemon.connect()
     try {
-      const store = createCheckoutStore(createDaemonStorage(daemon, { get: async () => undefined, set: async () => {}, remove: async () => {} }))
+      const store = createCheckoutStore(
+        createDaemonStorage(daemon, { get: async () => undefined, set: async () => {}, remove: async () => {} }),
+      )
       const checkout = await checkoutContext(checkoutDir)
       const at = Date.now()
       const publication = await store.appendReview(checkout, {
-        id: "review-native-explainer", checkoutId: checkout.checkoutId, sourceSessionId: "native-test",
-        scope: { mode: "snapshot", base: "HEAD" }, sourceFingerprint: "native-explainer-fixture",
-        capturedPatch: "", changedFiles: [], createdAt: at, expiresAt: at + 86400000,
-        summary: { statement: "Native server explanation" }, findings: [{ ...draft, file: "src/app.ts", line: 1 }],
+        id: "review-native-explainer",
+        checkoutId: checkout.checkoutId,
+        sourceSessionId: "native-test",
+        scope: { mode: "snapshot", base: "HEAD" },
+        sourceFingerprint: "native-explainer-fixture",
+        capturedPatch: "",
+        changedFiles: [],
+        createdAt: at,
+        expiresAt: at + 86400000,
+        summary: { statement: "Native server explanation" },
+        findings: [{ ...draft, file: "src/app.ts", line: 1 }],
       })
       const findingId = publication.ids[0]!
-      await store.mutate(checkout,undefined,(state) => { state.settings.explainerOutputs=["html","markdown","excalidraw"] })
-      const service = createExplainerService({ store, checkouts: { resolve: checkoutContext }, files: createExplainerFiles() })
-      const spec = { summary: "Published by the native OpenCode server", frames: [{ file: "src/app.ts", line: 1, role: "entry", title: "Real source" }] }
-      await service.publish(checkoutDir,findingId,spec,"Sherlock")
-      const finding = await daemon.call<{ id: string; explainer?: { spec: { summary: string }; outputs: Record<string,string>; frames: {code:string[]}[] } }>("finding.get",{ directory:checkoutDir,findingId })
+      await store.mutate(checkout, undefined, (state) => {
+        state.settings.explainerOutputs = ["html", "markdown", "excalidraw"]
+      })
+      const service = createExplainerService({
+        store,
+        checkouts: { resolve: checkoutContext },
+        files: createExplainerFiles(),
+        source: createReviewSourceAdapter(),
+      })
+      const spec = {
+        summary: "Published by the native OpenCode server",
+        frames: [{ file: "src/app.ts", line: 1, role: "entry", title: "Real source" }],
+      }
+      const requestID = /Explain request ID: ([^\n]+)/.exec(await service.brief(checkoutDir, findingId))![1]!
+      await service.publish(checkoutDir, findingId, spec, "Sherlock", requestID)
+      const finding = await daemon.call<{
+        id: string
+        explainer?: { spec: { summary: string }; outputs: Record<string, string>; frames: { code: string[] }[] }
+      }>("finding.get", { directory: checkoutDir, findingId })
       expect(finding.explainer!.spec.summary).toBe(spec.summary)
-      expect(Object.keys(finding.explainer!.outputs).sort()).toEqual(["excalidraw","html","markdown"])
+      expect(Object.keys(finding.explainer!.outputs).sort()).toEqual(["excalidraw", "html", "markdown"])
       expect(finding.explainer!.frames[0]!.code).toContain("export const a = 1")
-      await daemon.call("finding.explainPublish",{ directory:checkoutDir,findingId,spec:{...spec,summary:"Updated by Orca's daemon"},actor:"orca" })
-      expect((await store.get(checkout)).findings.find((f) => f.id === findingId)!.explainer!.spec.summary).toBe("Updated by Orca's daemon")
-    } finally { daemon.close() }
+      await daemon.call("finding.explainPublish", {
+        directory: checkoutDir,
+        findingId,
+        spec: { ...spec, summary: "Updated by Orca's daemon" },
+        actor: "orca",
+      })
+      expect((await store.get(checkout)).findings.find((f) => f.id === findingId)!.explainer!.spec.summary).toBe(
+        "Updated by Orca's daemon",
+      )
+    } finally {
+      daemon.close()
+    }
   })
   test("the plugin's store and the daemon read each other's writes, compare-and-swap", async () => {
     const daemon = client()
@@ -136,7 +180,9 @@ describe("daemon-backed storage", () => {
       state.settings.reviewDissolveDays = 9
     })
     // The Rust daemon sees the plugin's write...
-    const seen = await daemon.call<{ settings: { reviewDissolveDays?: number }; revision: number }>("state.get", { directory: checkoutDir })
+    const seen = await daemon.call<{ settings: { reviewDissolveDays?: number }; revision: number }>("state.get", {
+      directory: checkoutDir,
+    })
     expect(seen.settings.reviewDissolveDays).toBe(9)
     // ...and reading it again does not rewrite it (no ping-pong between the two rule sets).
     const again = await daemon.call<{ revision: number }>("state.get", { directory: checkoutDir })
@@ -167,7 +213,11 @@ describe("companion: reviews started from Orca", () => {
     const orcaHost = client()
     await orcaHost.connect()
     const checkout = await checkoutContext(checkoutDir)
-    const storage = createDaemonStorage(daemon, { get: async () => undefined, set: async () => undefined, remove: async () => undefined })
+    const storage = createDaemonStorage(daemon, {
+      get: async () => undefined,
+      set: async () => undefined,
+      remove: async () => undefined,
+    })
     const store = createCheckoutStore(storage)
     const prompts: ChatPrompt[] = []
     const created: { title: string; agent: string }[] = []
@@ -198,7 +248,9 @@ describe("companion: reviews started from Orca", () => {
     })
     await companion.start()
     expect(companion.status()).toMatchObject({ companion: false, reason: "orca-plugin-not-enabled" })
-    const listed = await daemon.call<{ hosts: { host: string; sessions: CompanionSession[]; companion: boolean }[] }>("hosts.list")
+    const listed = await daemon.call<{ hosts: { host: string; sessions: CompanionSession[]; companion: boolean }[] }>(
+      "hosts.list",
+    )
     expect(listed.hosts.find((h) => h.host === "opencode")?.sessions[0]?.id).toBe("ses_old")
 
     // Orca's worker registers this checkout as a workspace: companion mode turns on.
@@ -207,17 +259,28 @@ describe("companion: reviews started from Orca", () => {
 
     // Orca starts a review for opencode: queued, claimed, launched in a new session.
     const started = await orcaHost.call<{ request: { id: string; status: string } }>("review.start", {
-      directory: checkoutDir, sessionId: "orca:w1", actionId: "a1", scope: "uncommitted", host: "opencode",
-      agent: "Sherlock", name: "from orca", instructions: "look at app.ts",
+      directory: checkoutDir,
+      sessionId: "orca:w1",
+      actionId: "a1",
+      scope: "uncommitted",
+      host: "opencode",
+      agent: "Sherlock",
+      name: "from orca",
+      instructions: "look at app.ts",
     })
     expect(started.request.status).toBe("queued")
     await until(() => prompts.length === 1, "reviewer prompt queued")
-    expect(created).toEqual([{ title: "Review · from orca", agent: "Sherlock", model: undefined, directory: checkoutDir }])
+    expect(created).toEqual([
+      { title: "Review · from orca", agent: "Sherlock", model: undefined, directory: checkoutDir },
+    ])
     expect(prompts[0]!.sessionID).toBe("ses_new")
     expect(prompts[0]!.text).toContain(`Code Beaver request ID: ${started.request.id}`)
     expect(prompts[0]!.text).toContain("look at app.ts")
     // The request now belongs to that session, so the plugin's review tools accept it.
-    const request = (await store.get(checkout)).reviewRequests.find((r) => r.id === started.request.id) as Record<string, unknown>
+    const request = (await store.get(checkout)).reviewRequests.find((r) => r.id === started.request.id) as Record<
+      string,
+      unknown
+    >
     expect(request.sessionId).toBe("ses_new")
     expect(request.requestedBy).toBe("orca:w1")
     expect(request.status).toBe("running")
@@ -225,7 +288,12 @@ describe("companion: reviews started from Orca", () => {
 
     // Into an existing session, chosen in Orca.
     const second = await orcaHost.call<{ request: { id: string } }>("review.start", {
-      directory: checkoutDir, sessionId: "orca:w2", actionId: "a2", scope: "uncommitted", host: "opencode", intoSession: "ses_old",
+      directory: checkoutDir,
+      sessionId: "orca:w2",
+      actionId: "a2",
+      scope: "uncommitted",
+      host: "opencode",
+      intoSession: "ses_old",
     })
     await until(() => prompts.length === 2, "second prompt queued")
     expect(prompts[1]!.sessionID).toBe("ses_old")
@@ -235,10 +303,17 @@ describe("companion: reviews started from Orca", () => {
     // A busy chosen session is refused once, never relaunched.
     sessions[0]!.busy = true
     const third = await orcaHost.call<{ request: { id: string } }>("review.start", {
-      directory: checkoutDir, sessionId: "orca:w3", actionId: "a3", scope: "uncommitted", host: "opencode", intoSession: "ses_old",
+      directory: checkoutDir,
+      sessionId: "orca:w3",
+      actionId: "a3",
+      scope: "uncommitted",
+      host: "opencode",
+      intoSession: "ses_old",
     })
     await until(async () => {
-      const state = await daemon.call<{ requests: { id: string; message: string }[] }>("state.get", { directory: checkoutDir })
+      const state = await daemon.call<{ requests: { id: string; message: string }[] }>("state.get", {
+        directory: checkoutDir,
+      })
       return /busy/.test(state.requests.find((r) => r.id === third.request.id)?.message ?? "")
     }, "busy session reported")
     expect(prompts.length).toBe(2)
@@ -270,7 +345,11 @@ describe("companion: reviews started from Orca", () => {
     await early.connect()
     await early.call("host.register", { host: "opencode", companion: true, directories: [checkoutDir] })
     const queued = await orcaHost.call<{ request: { id: string; status: string } }>("review.start", {
-      directory: checkoutDir, sessionId: "orca:w9", actionId: "late1", scope: "uncommitted", host: "opencode",
+      directory: checkoutDir,
+      sessionId: "orca:w9",
+      actionId: "late1",
+      scope: "uncommitted",
+      host: "opencode",
     })
     expect(queued.request.status).toBe("queued")
     early.close()
@@ -281,8 +360,18 @@ describe("companion: reviews started from Orca", () => {
     const companion = createCompanion({
       daemon,
       checkout: () => checkoutContext(checkoutDir),
-      store: createCheckoutStore(createDaemonStorage(daemon, { get: async () => undefined, set: async () => undefined, remove: async () => undefined })),
-      chat: { prompt: async (p: ChatPrompt) => void prompts.push(p), switchAgent: async () => undefined, switchModel: async () => undefined } as unknown as ChatSession,
+      store: createCheckoutStore(
+        createDaemonStorage(daemon, {
+          get: async () => undefined,
+          set: async () => undefined,
+          remove: async () => undefined,
+        }),
+      ),
+      chat: {
+        prompt: async (p: ChatPrompt) => void prompts.push(p),
+        switchAgent: async () => undefined,
+        switchModel: async () => undefined,
+      } as unknown as ChatSession,
       version: "test",
       processInOrca: false,
       host: { createSession: async () => "ses_late", listSessions: async () => [], agents: async () => ["Sherlock"] },

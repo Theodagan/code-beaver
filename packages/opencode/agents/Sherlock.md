@@ -449,6 +449,9 @@ permissions:
     resource: code-beaver-explain
     effect: allow
   # Named presentation capabilities, not a blanket skill or shell allowlist.
+  - action: code_beaver_explain_prepare
+    resource: "*"
+    effect: allow
   - action: code_beaver_explain_publish
     resource: "*"
     effect: allow

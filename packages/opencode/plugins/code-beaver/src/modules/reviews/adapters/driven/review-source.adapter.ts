@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto"
-import { lstat, readdir, realpath } from "node:fs/promises"
+import { lstat, readdir, realpath, open } from "node:fs/promises"
+import { constants } from "node:fs"
 import path from "node:path"
 import type { CapturedReviewSource } from "../../../../contracts/review"
 import { MAX_GIT_OUTPUT_BYTES, runGit, validateRelativeFile, type RunGit } from "../../../../adapters/driven/git/git.ts"
@@ -71,6 +72,21 @@ async function walk(directory: string, relative: string, files: string[], skippe
 }
 
 export function createReviewSourceAdapter(run: RunGit = runGit, now: () => number = Date.now): SourceCapture {
+  // Content, not timestamps: same-size edits with preserved mtimes must invalidate
+  // Explain requests too. Stream regular files without following a swapped symlink.
+  async function fileIdentity(directory: string, file: string) {
+    const target = path.join(directory, file)
+    const stat = await lstat(target)
+    if (!stat.isFile()) return [file, stat.size, stat.mtimeMs, "non-regular"]
+    const handle = await open(target, constants.O_RDONLY | constants.O_NOFOLLOW)
+    try {
+      const digest = createHash("sha256")
+      for await (const chunk of handle.createReadStream({ autoClose: false })) digest.update(chunk)
+      return [file, digest.digest("hex")]
+    } finally {
+      await handle.close()
+    }
+  }
   async function git(directory: string, args: string[]) {
     const result = await run(directory, args)
     if (result.code !== 0) throw new Error(`Git could not resolve review scope (${args[0]})`)
@@ -112,19 +128,32 @@ export function createReviewSourceAdapter(run: RunGit = runGit, now: () => numbe
       const head = await run(directory, ["rev-parse", "--verify", "HEAD^{commit}"])
       if (head.code === 0 && head.stdout.trim()) {
         headRef = head.stdout.trim()
-        state.push(await git(directory, ["diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "HEAD", "--", OWN_DIRECTORY]))
+        state.push(
+          await git(directory, [
+            "diff",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-color",
+            "--no-renames",
+            "HEAD",
+            "--",
+            OWN_DIRECTORY,
+          ]),
+        )
       }
-      const untracked = (await git(directory, ["ls-files", "--others", "--exclude-standard", "-z", "--", OWN_DIRECTORY])).split("\0").filter(Boolean)
+      const untracked = (
+        await git(directory, ["ls-files", "--others", "--exclude-standard", "-z", "--", OWN_DIRECTORY])
+      )
+        .split("\0")
+        .filter(Boolean)
       for (const file of untracked.sort()) {
-        const stat = await lstat(path.join(directory, file)).catch(() => undefined)
-        state.push([file, stat?.size, stat?.mtimeMs])
+        state.push(await fileIdentity(directory, file))
       }
     } else {
       const files: string[] = []
       await walk(directory, "", files, [])
       for (const file of files.sort()) {
-        const stat = await lstat(path.join(directory, file)).catch(() => undefined)
-        state.push([file, stat?.size, stat?.mtimeMs])
+        state.push(await fileIdentity(directory, file))
       }
     }
     const scope = { mode: "snapshot" as const, base: "none" }

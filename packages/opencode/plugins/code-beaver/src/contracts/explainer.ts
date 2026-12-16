@@ -24,11 +24,20 @@ export interface ResolvedFrame extends ExplainFrame {
 }
 export type ExplainerOutput = "html" | "excalidraw" | "markdown"
 export interface ExplainerRecord {
+  provenance?: ExplainProvenance
   spec: ExplainSpec
   frames: ResolvedFrame[]
   outputs: Partial<Record<ExplainerOutput, string>>
   actor: string
   createdAt: number
+}
+export interface ExplainProvenance {
+  kind: "current-checkout"
+  checkoutId: string
+  epoch: number
+  findingVersion: number
+  sourceFingerprint: string
+  requestedAt: number
 }
 export interface Explainer {
   brief(directory: string, findingId: string): Promise<string>
@@ -37,5 +46,6 @@ export interface Explainer {
     findingId: string,
     spec: Record<string, unknown>,
     actor: string,
+    requestID: string,
   ): Promise<{ outputs: Record<string, string> }>
 }

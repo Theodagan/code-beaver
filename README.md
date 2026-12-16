@@ -1,116 +1,251 @@
-# Code Beaver
+<div align="center">
 
-Retained code reviews and findings for every coding agent.
+# 🦫 Code Beaver
 
-Code Beaver captures exactly what a review is about (a diff, a commit range, or the code as it is),
-hands it to a reviewer agent, and keeps what the reviewer finds as **findings** that survive the
-conversation: you triage them, steer the fix, send them to agents, and they are marked resolved
-when the fix lands. Reviews are named, grouped and dissolved when nothing in them is open.
+### Code reviews that survive the chat.
 
-It is made of a small daemon and thin host plugins:
+Capture the evidence. Keep the findings. Follow every fix through.
 
+**OpenCode · Orca · CLI**
+
+[Get started](#get-started) · [How it works](#from-review-to-resolution) · [Customize](#public-core-private-workflow) · [Documentation](#documentation)
+
+[![License: MIT](https://img.shields.io/badge/license-MIT-397b85)](LICENSE)
+
+</div>
+
+Code Beaver gives your coding agents a shared review backlog. It captures the code under review,
+keeps findings beyond a single conversation, and lets you choose which fixes to plan, dispatch,
+defer or verify. Your agents do the investigation and implementation; Code Beaver keeps the
+evidence, decisions and follow-through together.
+
+Use it inside **OpenCode**, in **Orca's native panel**, or from a terminal. Connect both hosts to
+the same local daemon to share findings for the same checkout and branch.
+
+## From review to resolution
+
+```mermaid
+flowchart LR
+    A[Capture code] --> B[Agent reviews]
+    B --> C[Retained findings]
+    C --> D[Triage and steer]
+    D --> E[Plan or dispatch fixes]
+    E --> F[Report and check resolution]
+    F --> C
 ```
-             ┌──────────── code-beaver (Rust daemon + CLI) ───────────┐
-             │ store: SQLite (one JSON document per checkout + branch) │
-             │ git capture · report validation · findings · dispatch   │
-             └───────▲───────────────────────▲─────────────────▲───────┘
-      JSON-RPC over  │ a Unix socket (0600)  │                 │ `code-beaver` CLI
-             ┌───────┴────────┐      ┌───────┴──────┐   ┌──────┴────────────────┐
-             │ Orca plugin    │      │ (opencode    │   │ any agent: reads its   │
-             │ panel + worker │      │  plugin: later)  │ brief, publishes, fixes │
-             └────────────────┘      └──────────────┘   └────────────────────────┘
-```
 
-- **The daemon** owns all state. It starts on demand, uses ~4–5 MB of memory, wakes the CPU
-  zero times while idle, and exits after 30 idle minutes. macOS first; Linux supported.
-- **Host plugins** do only what their host can: Orca launches agents, follows the focused
-  workspace, shows the panel and status bar.
-- **Agents need nothing installed** besides the `code-beaver` binary: their prompt tells them
-  which command prints their instructions and how to publish or resolve.
+| | What you get |
+|---|---|
+| **Evidence you can return to** | Captured diffs, commit ranges and current-code reviews with source identities and retained reports. |
+| **Findings with a lifecycle** | Stable IDs, severity, history, review grouping, your steering, and explicit ignore, defer and resolution actions. |
+| **Fixes on your terms** | Select findings and recommended fixes or write your own directions. Dispatch individually, hand a batch to Plan, or request a check. |
+| **Visual explanations** | An agent traces the call path; the server reads real source and produces HTML, an editable Excalidraw board and/or Markdown. |
+| **One backlog across hosts** | OpenCode, Orca and the CLI share checkout documents through a local Rust daemon with revision checks. |
+| **A core you can make yours** | Public review skills and agents, with private models, permissions, instruction files and optional presentation workflows. |
 
-## Install (from source)
+### A finding is more than a chat message
+
+Inspect its evidence, proposed fix, steering and history. Ask whether it is still present,
+apply an available exact patch, request an explanation, or send selected work to an agent.
+Export reviews as Markdown reports under `docs/reports/`, in English or French.
+
+An implementer reports a fix after integrating it. A check reassesses the finding against current
+code. Worker completion alone does not close it, and a clean new review does not erase older findings.
+
+In OpenCode, **Dispatch to Plan** hands the selected findings, fixes and steering to your configured
+planning agent in the existing conversation. The packet goes through hidden request context;
+the chat shows a short acknowledgement. Your Plan agent's instructions govern planning and approval.
+
+## Get started
+
+Installation is currently **from source**. Clone the repository, then choose your host:
 
 ```sh
-cargo build --release                      # target/release/code-beaver
-scripts/build-orca.sh                      # also copies it into packages/orca/bin/
-orca plugin install ./packages/orca        # prints a fingerprint; re-run with --approve <it>
+git clone https://github.com/Theodagan/code-beaver.git
+cd code-beaver
 ```
 
-The Orca plugin looks for the daemon in its `bin/` folder, then the `daemonPath` setting, then `PATH`.
+### OpenCode
 
-## Using it
-
-In Orca, open the **Code Beaver** panel:
-
-1. **New review…**: pick what to review (changes vs base, uncommitted, commits, a range, or
-   the code as it is), preview the captured files, choose the reviewer agent, start.
-2. The reviewer runs in a terminal of the focused workspace and publishes its report; findings
-   appear in the panel and the status bar.
-3. Open a finding to read the problem, code, fix and log in tabs; write your own steering;
-   **Dispatch** it from the dock at the foot of the finding, or a whole review (its open
-   findings, or the ones you tick) from the dock at the foot of its section: one agent per
-   finding, one planning them all, or a check, optionally in a new worktree;
-   ignore, defer it to `docs/issues/`, or mark it resolved. Ask an agent to **check if it is
-   still present**, apply the reviewer's **exact patch** when there is one, copy it, or
-   **explain** it visually (an agent traces the call path; Code Beaver shows the real code,
-   a flowchart and the fix, and writes a page and an Excalidraw board).
-4. Each review can be renamed, dissolved, or **exported** as a Markdown report (English or
-   French) under `docs/reports/`.
-
-Commands (palette; the status bar item runs the first): `Code Beaver: open`, `New review`,
-`Review uncommitted changes now`, `Next open finding`.
-
-From a terminal:
+Requires Bun, Node.js and an OpenCode host supporting the **v2 plugin API** used by
+`@opencode/plugin` 2.1.0. Standalone operation runs review services and the native explainer
+inside the plugin server, without a daemon.
 
 ```sh
-code-beaver findings                 # open findings of this checkout
-code-beaver finding CB-0003          # one in full
-code-beaver resolve CB-0003 --note "guarded the index; added a test"
-code-beaver assess CB-0003 absent --note "removed in a later commit"   # check, don't fix
-code-beaver status                   # the daemon (starts it if needed)
+cd packages/opencode
+bun install
+bun run agents:install --dry-run
+bun run agents:install
+```
+
+The installer adds native `Sherlock`, `debug` and `hound` definitions. It refuses to overwrite
+existing agents; retain personal originals under `legacy-*` names before installing replacements.
+
+Merge this into your `opencode.json`, replacing `/absolute/path/to/code-beaver` with your checkout:
+
+```json
+{
+  "instructions": [
+    "/absolute/path/to/code-beaver/packages/opencode/instructions/code-beaver-resolution.md"
+  ],
+  "plugins": [
+    {
+      "package": "/absolute/path/to/code-beaver/packages/opencode/plugins/code-beaver",
+      "options": {
+        "daemon": false,
+        "reviewerId": "Sherlock",
+        "planAgent": "plan"
+      }
+    }
+  ]
+}
+```
+
+Keep your other instruction and plugin entries. Restart OpenCode, select Sherlock and ask it to
+review your uncommitted changes, or start a review from the Code Beaver sidebar.
+
+**Sharing with Orca?** Build the daemon below, set `daemon` to `true`, and set `daemonPath` to
+the absolute path of `target/release/code-beaver`. Both hosts must use the same daemon socket
+and data location. Shared mode refuses startup when the daemon is unavailable; it never silently
+creates an independent findings pool. Standalone storage is an explicit choice.
+
+[OpenCode installation, options and agent extensions →](packages/opencode/README.md)
+
+### Orca
+
+Requires Rust/Cargo and Orca **1.4.259 or newer** with its plugin CLI available.
+Run these commands from the repository root:
+
+```sh
+scripts/build-orca.sh
+orca plugin install ./packages/orca
+```
+
+Orca returns a permission fingerprint. Review the requested capabilities and rerun the install
+with the reported `--approve <fingerprint>` argument. Then open the **Code Beaver** panel.
+
+Start a review, choose its scope and reviewer, and inspect the resulting findings in the panel.
+The plugin follows your workspace, shows open findings in the status bar and launches agents
+for the work you dispatch. Its bundled daemon is built by `scripts/build-orca.sh`.
+
+### CLI and other agents
+
+Build the daemon/CLI and put `target/release/code-beaver` on your `PATH`:
+
+```sh
+cargo build --release
+```
+
+From a reviewed checkout:
+
+```sh
+code-beaver findings
+code-beaver finding CB-0003
+code-beaver resolve CB-0003 --note "Guarded the index and added a regression test"
+code-beaver assess CB-0003 absent --note "Removed in a later commit"
+code-beaver status
 code-beaver help
 ```
 
-## Data
+Agents can read briefs, publish review reports, inspect findings and report resolutions through
+the CLI. The daemon starts on demand; it does not run a model itself.
 
-- macOS: `~/Library/Application Support/code-beaver/` · Linux: `$XDG_DATA_HOME/code-beaver/`
-  (`CODE_BEAVER_HOME` overrides). Findings are scoped to a checkout directory **and** its branch.
-- Retention: findings and evidence 30 days, review views dissolve after 15 days (per checkout settings).
-- Nothing leaves your machine. The daemon never runs a model; reviewers and fixers are your agents.
+## Public core, private workflow
 
-## Functional testing
+The public OpenCode package includes eight Code Beaver skills, the Sherlock/debug/hound agent
+fleet, brainstorming, Orca diagnostics and permission-recovery support.
 
-`docs/functional-testing.md` is the checklist. The opencode plugin runs isolated from your own
-opencode, on this machine (shares the daemon with Orca, so companion mode works):
+Keep your model choices and additional permissions in native `agents` entries. Add private
+instructions without copying the public prompt:
 
-```sh
-scripts/opencode-sandbox.sh --host-auth          # first run: copies your opencode logins
-scripts/opencode-sandbox.sh ~/code/my-app        # your project instead of the demo
+```json
+{
+  "agentInstructions": {
+    "Sherlock": ["~/.config/opencode/instructions/sherlock-personal.md"]
+  }
+}
 ```
 
-## Try the opencode plugin in Docker
+Place this under the Code Beaver plugin entry's `options`. Files extend only the named agent's
+model context and load at plugin startup. Permissions remain separately configured in OpenCode.
 
-`scripts/opencode-docker.sh` runs opencode 2 with this repository's plugin in a container, with
-its own config, agents, sessions and daemon, so it never touches your opencode setup:
+Plannotator, standalone visual-explanation workflows and other personal skills remain separately
+installed and privately configured. The public plugin's native finding Explain needs no external
+review provider. OpenCode Explain requests bind publication to the finding version, reset epoch,
+checkout and current-source fingerprint; stale requests must be prepared and investigated again.
+Generated outputs identify their source as current checkout code.
+
+## Local state, shared context
+
+```text
+OpenCode plugin ──┐
+Orca plugin ──────┼── local Unix socket ── Rust daemon ── SQLite
+Agent / CLI ─────┘                       checkout + branch
+
+OpenCode standalone: plugin server ── OpenCode storage
+```
+
+- **Local persistence.** The daemon stores findings and retained evidence locally. Your configured
+  agents and model providers govern where review inputs are processed.
+- **Checkout and branch scope.** Different worktrees keep separate findings. Hosts share data
+  when they resolve to the same checkout and branch and use the same daemon environment.
+- **Bounded retention.** Default retention is 30 days for findings/evidence and 15 days for review
+  views, configurable per checkout. The daemon exits after 30 idle minutes by default.
+- **Explicit storage mode.** OpenCode requires the daemon by default. Use `daemon: false` for
+  standalone storage; existing standalone records are not automatically imported into the daemon.
+
+Daemon data lives in `~/Library/Application Support/code-beaver/` on macOS and
+`$XDG_DATA_HOME/code-beaver/` on Linux. `CODE_BEAVER_HOME` overrides the data location;
+`CODE_BEAVER_SOCKET` overrides the socket. Keep these consistent between hosts.
+
+## Try it in isolation
+
+The local sandbox gives OpenCode separate config, sessions and caches while sharing the daemon
+with Orca. It opens a demo project with a seeded review so you can explore the UI before running
+a reviewer:
 
 ```sh
-scripts/opencode-docker.sh                       # a demo project with bugs to review
-scripts/opencode-docker.sh ~/code/my-app         # your project, mounted at /work
-scripts/opencode-docker.sh --host-auth           # reuse this machine's opencode logins
-scripts/opencode-docker.sh --rebuild             # optional: every launch now checks source changes
+scripts/opencode-sandbox.sh
+scripts/opencode-sandbox.sh /path/to/your/project
 ```
+
+For a separate container, including its own daemon:
+
+```sh
+scripts/opencode-docker.sh
+scripts/opencode-docker.sh /path/to/your/project
+```
+
+Both accept `--host-auth` to explicitly copy your OpenCode provider logins into the test environment.
+See the [functional testing guide](docs/functional-testing.md) for cross-host and live workflow checks.
+
+## Documentation
+
+| Guide | Start here for |
+|---|---|
+| [OpenCode](packages/opencode/README.md) | Installation, settings, skills and private agent extensions |
+| [Functional testing](docs/functional-testing.md) | Sandbox, Docker and live host workflows |
+| [Daemon protocol](docs/protocol.md) | Local RPC methods and integration contracts |
+| [OpenCode architecture](packages/opencode/plugins/code-beaver/src/README.md) | Services, ports, adapters and UI structure |
 
 ## Development
 
+Use Rust/Cargo, Bun, Node.js and Orca's CLI to run the full validation pipeline:
+
 ```sh
-scripts/check.sh      # unit tests, daemon/CLI end-to-end, Orca plugin render + worker test
+scripts/check.sh
 ```
 
-- `crates/cb-core`: the domain (no IO): checkout document, findings, reviews, report format, dispatch.
-- `crates/code-beaver`: daemon, git, SQLite, CLI.
-- `packages/orca`: the Orca plugin (`src/worker.ts`, `src/panel.tsx`, `src/protocol.ts`).
-- `docs/protocol.md`: the daemon's methods.
+| Directory | Responsibility |
+|---|---|
+| `crates/cb-core` | Domain types, findings, reviews, reports and dispatch |
+| `crates/code-beaver` | Daemon, Git capture, SQLite storage and CLI |
+| `packages/opencode` | Native agents, review skills, server services and terminal UI |
+| `packages/orca` | Native panel, workspace integration and agent launching |
+
+Bug reports and contributions are welcome. Include the host/version, review scope and a minimal
+reproduction; use the isolated demo when possible, and redact private code or credentials from logs.
 
 ## License
 
-MIT
+[MIT](LICENSE).

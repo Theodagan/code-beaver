@@ -88,7 +88,7 @@ export async function registerReviewTools(
     add({
       name: "code_beaver_review_capture",
       description:
-        "Freeze a review scope before analysis. Scope \"snapshot\" is a no-diff review of the code exactly as it is now: no paths, patch or baseline are captured (any paths are ignored); inspect the files you need and publish findings on any existing file. Without requestID (a review asked for in chat) it reserves a request for this session; returns requestID and sourceFingerprint.",
+        'Freeze a review scope before analysis. Scope "snapshot" is a no-diff review of the code exactly as it is now: no paths, patch or baseline are captured (any paths are ignored); inspect the files you need and publish findings on any existing file. Without requestID (a review asked for in chat) it reserves a request for this session; returns requestID and sourceFingerprint.',
       input: objectInput(
         {
           requestID: text,
@@ -139,14 +139,32 @@ export async function registerReviewTools(
     if (services.explainer) {
       const explainer = services.explainer
       add({
+        name: "code_beaver_explain_prepare",
+        description:
+          "Prepare a fresh finding Explain request after an explicit user request. Returns a requestID bound to the finding and current checkout source; investigate before publishing. Does not publish or launch a viewer.",
+        input: objectInput({ findingId: text }),
+        async execute(raw, context) {
+          const checkout = await assertSession(context.sessionID)
+          return {
+            content: await explainer.brief(checkout.canonicalDirectory, (raw as { findingId: string }).findingId),
+          }
+        },
+      })
+      add({
         name: "code_beaver_explain_publish",
         description:
           "Publish a visual explainer for a Code Beaver finding: frames pointing at real source lines, an optional flowchart, sequence, fix sketch and reproduction steps. The server reads actual source and renders the selected native output formats. Call it after investigating, as the explainer brief describes. Read-only for source files.",
-        input: objectInput({ findingId: text, spec: { type: "object", additionalProperties: true } }),
+        input: objectInput({ requestID: text, findingId: text, spec: { type: "object", additionalProperties: true } }),
         async execute(raw, context) {
-          const input = raw as { findingId: string; spec: Record<string, unknown> }
+          const input = raw as { requestID: string; findingId: string; spec: Record<string, unknown> }
           const checkout = await assertSession(context.sessionID)
-          const result = await explainer.publish(checkout.canonicalDirectory, input.findingId, input.spec, String(context.agent ?? "agent"))
+          const result = await explainer.publish(
+            checkout.canonicalDirectory,
+            input.findingId,
+            input.spec,
+            String(context.agent ?? "agent"),
+            input.requestID,
+          )
           await changed(context.sessionID)
           return { content: `Explainer published for ${input.findingId}: ${JSON.stringify(result.outputs)}` }
         },
@@ -193,14 +211,17 @@ function dispatchTool(
       },
       ["description"],
     ),
-    async execute(raw: unknown, context: {
-      sessionID: string
-      agent: string
-      messageID: string
-      id: string
-      signal: AbortSignal
-      progress: (update: Record<string, unknown>) => Promise<void>
-    }) {
+    async execute(
+      raw: unknown,
+      context: {
+        sessionID: string
+        agent: string
+        messageID: string
+        id: string
+        signal: AbortSignal
+        progress: (update: Record<string, unknown>) => Promise<void>
+      },
+    ) {
       const input = raw as DispatchToolInput
       const progress = (title: string) => context.progress({ title })
       if (input.backend === "orca") {
@@ -246,5 +267,9 @@ function dispatchTool(
         throw cause
       }
     },
-  } as unknown as Parameters<Parameters<Plugin.Context["tool"]["transform"]>[0]>[0]["add"] extends (tool: infer T) => void ? T : never
+  } as unknown as Parameters<Parameters<Plugin.Context["tool"]["transform"]>[0]>[0]["add"] extends (
+    tool: infer T,
+  ) => void
+    ? T
+    : never
 }

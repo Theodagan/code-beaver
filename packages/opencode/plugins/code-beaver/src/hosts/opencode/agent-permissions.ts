@@ -23,8 +23,7 @@ export const reviewToolActions = [
   "code_beaver_review_capture",
   "code_beaver_review_publish",
   "code_beaver_explain_publish",
-  "code_beaver_browser_feedback",
-  "code_beaver_browser_status",
+  "code_beaver_explain_prepare",
   "code_beaver_resolve",
 ]
 
