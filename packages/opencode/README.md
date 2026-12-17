@@ -43,30 +43,29 @@ Then add the plugin to your `opencode.json` (see `opencode.example.json` for the
 }
 ```
 
-Install Sherlock and its bundled direct helpers as native OpenCode agents (run from the installed package or repo):
+Install Sherlock and its bundled direct helpers as native OpenCode agents (optional; project-local install shown):
 
 ```sh
-npx --registry=https://npm.pkg.github.com -p @theodagan/code-beaver-opencode bun run agents:install --dry-run
+cd node_modules/@theodagan/code-beaver-opencode
+bun run agents:install          # or with --dry-run first
 ```
+
+The installer honors `XDG_CONFIG_HOME`, refuses conflicting files, and never edits your JSON configuration.
+The public identities are `Sherlock`, `debug`, and `hound`; it refuses to overwrite existing agents
+(rename personal definitions to `legacy-*` names first if you want to retain them).
 
 For local development / from source, use the repo path as the plugin `package` and run `bun install` in `packages/opencode`.
 
-For shared operation with Orca, build/install the `code-beaver` daemon (`cargo build --release`) or use the Orca per-OS package, then set `daemon: true` (or `daemonPath`). Standalone OpenCode needs no daemon (`daemon: false`).
+For shared operation with Orca, build/install the `code-beaver` daemon (`cargo build --release`) or use
+the Orca per-OS package, then set `daemon: true` (or `daemonPath`). Standalone OpenCode needs no daemon
+(`daemon: false`).
 
-   The public identities are `Sherlock`, `debug`, and `hound`. The installer honors
-   `XDG_CONFIG_HOME`, refuses conflicting files, and never edits your JSON configuration.
-   Rename personal definitions to `legacy-Sherlock`, `legacy-debug`, and `legacy-hound`
-   before installation if you want to retain them. Use `--target /path/to/project/.opencode/agents`
-   for a project install. Update callers of a legacy definition if they should keep using it.
+Restart OpenCode after changing the configuration. The daemon connection is selected at startup; when
+connected, all services use the shared checkout store. A connection failure is reported rather than
+silently switching stores. Storage mode never changes implicitly; reload after changing modes.
 
-5. Restart opencode. The daemon connection is selected at startup; when connected, all services,
-   including maintenance and explainer publication, use the shared checkout store. A connection
-   failure, including the initial connection, is reported rather than silently switching stores.
-   A missing binary also prevents startup. Standalone operation requires `daemon: false`;
-   storage mode never changes implicitly. Reload after changing modes.
-
-Existing OpenCode findings are not imported into the daemon. A clean break is supported;
-the package neither migrates nor deletes your old records automatically.
+Existing OpenCode findings are not imported into the daemon. A clean break is supported; the package
+neither migrates nor deletes your old records automatically.
 
 ## Options
 
