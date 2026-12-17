@@ -70,9 +70,17 @@ fi
 case "$VERSION" in v*) ;; *) VERSION="v$VERSION" ;; esac
 log "Code Beaver installer ($VERSION)"
 
-fetch_asset() { # fetch_asset <asset-name> <destination-file>
+fetch_asset() { # fetch_asset <asset-name> <destination-file> [required-entry]
   local url="https://github.com/$REPO/releases/download/$VERSION/$1"
-  curl -fSL --retry 3 -o "$2" "$url" || die "Could not download $1 (release $VERSION)"
+  local attempt
+  for attempt in 1 2 3; do
+    curl -fSL --retry 3 -o "$2" "$url" || { sleep 3; continue; }
+    # Newly created releases can briefly serve a placeholder page instead of
+    # the asset; verify the payload is a tar.gz carrying the expected file.
+    if tar -tzf "$2" 2>/dev/null | grep -qF "${3:-package/}"; then return 0; fi
+    sleep 3
+  done
+  die "Could not download a valid $1 (release $VERSION)"
 }
 
 # --- choose what to install ---------------------------------------------------
@@ -209,7 +217,7 @@ install_orca() {
   rm -f "$tgz"
 
   tgz="$(mktemp "${TMPDIR:-/tmp}/cb-orca-bin.XXXXXX.tgz")"
-  fetch_asset "theodagan-code-beaver-orca-$platform-${VERSION#v}.tgz" "$tgz"
+  fetch_asset "theodagan-code-beaver-orca-$platform-${VERSION#v}.tgz" "$tgz" "package/bin/code-beaver"
   tar -xzf "$tgz" -C "$dest" --strip-components=1
   rm -f "$tgz"
   chmod +x "$dest/bin/code-beaver"

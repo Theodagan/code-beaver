@@ -72,7 +72,15 @@ log "Code Beaver installer ($VERSION)"
 
 fetch_asset() { # fetch_asset <asset-name> <destination-file>
   local url="https://github.com/$REPO/releases/download/$VERSION/$1"
-  curl -fSL --retry 3 -o "$2" "$url" || die "Could not download $1 (release $VERSION)"
+  local attempt
+  for attempt in 1 2 3; do
+    curl -fSL --retry 3 -o "$2" "$url" || { sleep 3; continue; }
+    # Newly created releases can briefly serve a placeholder page instead of
+    # the asset; verify the payload is really a gzip archive before use.
+    if tar -tzf "$2" >/dev/null 2>&1; then return 0; fi
+    sleep 3
+  done
+  die "Could not download a valid $1 (release $VERSION)"
 }
 
 # --- choose what to install ---------------------------------------------------
