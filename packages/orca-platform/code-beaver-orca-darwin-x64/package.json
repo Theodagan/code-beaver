@@ -1,0 +1,25 @@
+{
+  "name": "@theodagan/code-beaver-orca-darwin-x64",
+  "version": "0.1.0",
+  "description": "code-beaver daemon binary for darwin x64 (used by code-beaver-orca).",
+  "license": "MIT",
+  "os": [
+    "darwin"
+  ],
+  "cpu": [
+    "x64"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Theodagan/code-beaver.git",
+    "directory": "packages/orca-platform/code-beaver-orca-darwin-x64"
+  },
+  "files": [
+    "bin/**",
+    "README.md"
+  ],
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "public"
+  }
+}

@@ -20,21 +20,38 @@ instructions/           the resolution guidance agents follow after fixing a fin
 opencode.example.json   what to add to your opencode configuration
 ```
 
-## Install
+## Install (GitHub Packages)
 
-1. For shared operation with Orca, build the optional daemon from the repository root:
-   `cargo build --release`, then put `target/release/code-beaver` on your `PATH`
-   (or set the plugin option `daemonPath`). Standalone OpenCode needs no daemon.
-2. Install the plugin's dependencies: `cd packages/opencode && bun install`.
-3. In your opencode configuration, add the plugin and the instruction (see
-   `opencode.example.json`; use absolute paths to this folder). Remove any older
-   `code-beaver` plugin entry first: both register the same tools.
-4. Install Sherlock and its bundled direct helpers as native OpenCode agents:
+```sh
+npm install -g @theodagan/code-beaver-opencode --registry=https://npm.pkg.github.com
+# or: bun add -g @theodagan/code-beaver-opencode --registry=https://npm.pkg.github.com
+```
 
-   ```sh
-   bun run agents:install --dry-run
-   bun run agents:install
-   ```
+Then add the plugin to your `opencode.json` (see `opencode.example.json` for the full options shape):
+
+```json
+{
+  "instructions": [
+    "<path-to-node_modules>/@theodagan/code-beaver-opencode/instructions/code-beaver-resolution.md"
+  ],
+  "plugins": [
+    {
+      "package": "@theodagan/code-beaver-opencode",
+      "options": { "daemon": false }
+    }
+  ]
+}
+```
+
+Install Sherlock and its bundled direct helpers as native OpenCode agents (run from the installed package or repo):
+
+```sh
+npx --registry=https://npm.pkg.github.com -p @theodagan/code-beaver-opencode bun run agents:install --dry-run
+```
+
+For local development / from source, use the repo path as the plugin `package` and run `bun install` in `packages/opencode`.
+
+For shared operation with Orca, build/install the `code-beaver` daemon (`cargo build --release`) or use the Orca per-OS package, then set `daemon: true` (or `daemonPath`). Standalone OpenCode needs no daemon (`daemon: false`).
 
    The public identities are `Sherlock`, `debug`, and `hound`. The installer honors
    `XDG_CONFIG_HOME`, refuses conflicting files, and never edits your JSON configuration.

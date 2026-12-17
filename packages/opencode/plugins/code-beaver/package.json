@@ -1,5 +1,5 @@
 {
-  "name": "code-beaver",
+  "name": "@theodagan/code-beaver-opencode-plugin",
   "private": true,
   "type": "module",
   "scripts": {
@@ -23,5 +23,8 @@
     "./tui": "./src/hosts/opencode/tui.tsx",
     "./server-v2": "./src/hosts/opencode/server.ts",
     "./tui-v2": "./src/hosts/opencode/tui.tsx"
-  }
+  },
+  "version": "0.1.0",
+  "description": "Internal Code Beaver OpenCode plugin package (source).",
+  "license": "MIT"
 }

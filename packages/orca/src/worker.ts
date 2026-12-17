@@ -167,8 +167,20 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   async function binary(): Promise<string> {
     const configured = await orca.settings.get('daemonPath').catch(() => undefined)
+    const platformPkg = `code-beaver-orca-${process.platform}-${process.arch}`
+    const scopedPlatformPkg = `@theodagan/${platformPkg}`
+    const packaged = [
+      // npm per-OS optional package (installed next to this plugin)
+      path.join(here, '..', 'node_modules', '@theodagan', platformPkg, 'bin', 'code-beaver'),
+      path.join(here, '..', 'node_modules', platformPkg, 'bin', 'code-beaver'),
+      path.join(here, '..', '..', platformPkg, 'bin', 'code-beaver'),
+      // when this plugin itself is installed as a package
+      path.join(here, '..', '..', '..', '@theodagan', platformPkg, 'bin', 'code-beaver'),
+      path.join(here, '..', '..', '..', platformPkg, 'bin', 'code-beaver'),
+    ]
     const candidates = [
       typeof configured === 'string' && configured.trim() ? configured.trim() : '',
+      ...packaged,
       path.join(here, '..', 'bin', 'code-beaver'),
       ...(process.env.PATH ?? '').split(path.delimiter).map((dir) => path.join(dir, 'code-beaver')),
       path.join(process.env.HOME ?? '', '.cargo', 'bin', 'code-beaver'),
@@ -177,7 +189,9 @@ export default function activate(orca: OrcaWorkerApi): void {
     ].filter(Boolean)
     const found = candidates.find(executable)
     if (!found)
-      throw new Error('The code-beaver daemon is not installed. Build it (scripts/build-orca.sh) or set its path in Code Beaver settings.')
+      throw new Error(
+        `The code-beaver daemon is not installed (looked for ${scopedPlatformPkg} package, bundled bin, and PATH). Build it (scripts/build-orca.sh) or set its path in Code Beaver settings.`,
+      )
     return found
   }
 

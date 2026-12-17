@@ -1,8 +1,8 @@
 {
-  "name": "code-beaver-opencode",
-  "private": true,
+  "name": "@theodagan/code-beaver-opencode",
+  "private": false,
   "type": "module",
-  "description": "Code Beaver for opencode: captured reviews, findings, dispatch and native explainers; optional shared storage with the Code Beaver daemon.",
+  "description": "Code Beaver plugin for OpenCode: captured reviews, retained findings, dispatch, and native explainers.",
   "license": "MIT",
   "scripts": {
     "agents:install": "node scripts/install-agents.mjs",
@@ -27,5 +27,44 @@
     "effect": "4.0.1",
     "prettier": "3.6.2",
     "typescript": "5.8.2"
+  },
+  "version": "0.1.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Theodagan/code-beaver.git",
+    "directory": "packages/opencode"
+  },
+  "homepage": "https://github.com/Theodagan/code-beaver#readme",
+  "bugs": {
+    "url": "https://github.com/Theodagan/code-beaver/issues"
+  },
+  "files": [
+    "plugins/code-beaver/src/**",
+    "plugins/code-beaver/contract/**",
+    "plugins/code-beaver/architecture.mjs",
+    "plugins/code-beaver/orca-workers.mjs",
+    "plugins/code-beaver/README.md",
+    "plugins/code-beaver/package.json",
+    "plugins/code-beaver/tsconfig.json",
+    "plugins/shared/**",
+    "lib/**",
+    "agents/**",
+    "instructions/**",
+    "skills/**",
+    "scripts/**",
+    "opencode.example.json",
+    "README.md"
+  ],
+  "exports": {
+    ".": "./plugins/code-beaver/src/hosts/opencode/server.ts",
+    "./server": "./plugins/code-beaver/src/hosts/opencode/server.ts",
+    "./tui": "./plugins/code-beaver/src/hosts/opencode/tui.tsx",
+    "./server-v2": "./plugins/code-beaver/src/hosts/opencode/server.ts",
+    "./tui-v2": "./plugins/code-beaver/src/hosts/opencode/tui.tsx",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "public"
   }
 }

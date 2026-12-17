@@ -1,0 +1,160 @@
+name: Release (GitHub Packages)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to publish (e.g. 0.1.0)"
+        required: true
+        default: "0.1.0"
+      publish_packages:
+        description: "Publish packages to GitHub Packages"
+        type: boolean
+        required: true
+        default: true
+      create_github_release:
+        description: "Create GitHub release/tag"
+        type: boolean
+        required: true
+        default: true
+      dry_run:
+        description: "Dry run (build/package only, no publish/release)"
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  build-binaries:
+    name: Build daemon (${{ matrix.os }}-${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14
+            rust_target: aarch64-apple-darwin
+            platform: darwin
+            arch: arm64
+          - os: macos-13
+            rust_target: x86_64-apple-darwin
+            platform: darwin
+            arch: x64
+          - os: ubuntu-24.04
+            rust_target: x86_64-unknown-linux-gnu
+            platform: linux
+            arch: x64
+          - os: ubuntu-24.04-arm
+            rust_target: aarch64-unknown-linux-gnu
+            platform: linux
+            arch: arm64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_target }}
+      - name: Build release binary
+        run: cargo build --release --target ${{ matrix.rust_target }}
+      - name: Prepare package dir
+        shell: bash
+        run: |
+          set -euo pipefail
+          NAME="code-beaver-orca-${{ matrix.platform }}-${{ matrix.arch }}"
+          mkdir -p "dist/$NAME/bin"
+          cp "target/${{ matrix.rust_target }}/release/code-beaver" "dist/$NAME/bin/code-beaver"
+          chmod +x "dist/$NAME/bin/code-beaver"
+          cp "packages/orca-platform/$NAME/package.json" "dist/$NAME/package.json"
+          cp "packages/orca-platform/$NAME/README.md" "dist/$NAME/README.md"
+          node -e "const fs=require('fs'); const p=JSON.parse(fs.readFileSync('dist/$NAME/package.json')); p.version='${{ inputs.version }}'; fs.writeFileSync('dist/$NAME/package.json', JSON.stringify(p,null,2)+'\n');"
+      - name: Upload binary package
+        uses: actions/upload-artifact@v4
+        with:
+          name: code-beaver-orca-${{ matrix.platform }}-${{ matrix.arch }}
+          path: dist/code-beaver-orca-${{ matrix.platform }}-${{ matrix.arch }}
+
+  publish:
+    name: Package and publish
+    needs: build-binaries
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          registry-url: "https://npm.pkg.github.com"
+          scope: "@theodagan"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.2.5"
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist/platforms
+      - name: Show artifacts
+        run: find dist/platforms -maxdepth 3 -type f | sort
+      - name: Set versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${{ inputs.version }}"
+          node -e "const fs=require('fs'); for (const f of ['packages/opencode/package.json','packages/opencode/plugins/code-beaver/package.json','packages/orca/package.json']) { const p=JSON.parse(fs.readFileSync(f)); p.version=process.env.VERSION; if(p.optionalDependencies){ for(const k of Object.keys(p.optionalDependencies)) p.optionalDependencies[k]=process.env.VERSION; } fs.writeFileSync(f, JSON.stringify(p,null,2)+'\n'); }"
+          node -e "const fs=require('fs'),g=require('glob'); for (const f of glob.sync('packages/orca-platform/*/package.json')) { const p=JSON.parse(fs.readFileSync(f)); p.version=process.env.VERSION; fs.writeFileSync(f, JSON.stringify(p,null,2)+'\n'); }" 2>/dev/null || node -e "const fs=require('fs'),path=require('path'); const base='packages/orca-platform'; for(const d of fs.readdirSync(base)){const f=path.join(base,d,'package.json'); if(fs.existsSync(f)){const p=JSON.parse(fs.readFileSync(f)); p.version=process.env.VERSION; fs.writeFileSync(f, JSON.stringify(p,null,2)+'\n');}}"
+          for d in dist/platforms/code-beaver-orca-*; do
+            node -e "const fs=require('fs'); const f=process.argv[1]+'/package.json'; const p=JSON.parse(fs.readFileSync(f)); p.version=process.env.VERSION; fs.writeFileSync(f, JSON.stringify(p,null,2)+'\n');" "$d"
+          done
+        env:
+          VERSION: ${{ inputs.version }}
+      - name: Install OpenCode package deps (for pack sanity)
+        run: cd packages/opencode && bun install --frozen-lockfile
+      - name: Build npm pack artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist/npm
+          (cd packages/opencode && npm pack --pack-destination ../../dist/npm)
+          (cd packages/orca && npm pack --pack-destination ../../dist/npm)
+          for d in dist/platforms/code-beaver-orca-*; do
+            (cd "$d" && npm pack --pack-destination ../../../dist/npm)
+          done
+          ls -la dist/npm
+      - name: Publish platform packages to GitHub Packages
+        if: ${{ inputs.publish_packages && !inputs.dry_run }}
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for d in dist/platforms/code-beaver-orca-*; do
+            echo "== publish $(basename "$d")"
+            (cd "$d" && npm publish --access public)
+          done
+      - name: Publish @theodagan/code-beaver-orca to GitHub Packages
+        if: ${{ inputs.publish_packages && !inputs.dry_run }}
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: cd packages/orca && npm publish --access public
+      - name: Publish @theodagan/code-beaver-opencode to GitHub Packages
+        if: ${{ inputs.publish_packages && !inputs.dry_run }}
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: cd packages/opencode && npm publish --access public
+      - name: Create GitHub release
+        if: ${{ inputs.create_github_release && !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="v${{ inputs.version }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists"
+          else
+            gh release create "$TAG" --title "$TAG" --generate-notes dist/npm/*.tgz
+          fi
+      - name: Upload npm packs
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-packs
+          path: dist/npm/*.tgz
