@@ -29,51 +29,54 @@ permissions:
 
 jobs:
   build-binaries:
-    name: Build daemon (${{ matrix.os }}-${{ matrix.arch }})
+    name: Build daemon (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14
-            rust_target: aarch64-apple-darwin
-            platform: darwin
-            arch: arm64
-          - os: macos-13
-            rust_target: x86_64-apple-darwin
-            platform: darwin
-            arch: x64
+          # One macOS job builds both Apple targets (x64 is cross-compiled);
+          # the deprecated macos-13/macOS-x64 runner images are not used.
+          - os: macos-latest
+            rust_targets: "aarch64-apple-darwin x86_64-apple-darwin"
           - os: ubuntu-24.04
-            rust_target: x86_64-unknown-linux-gnu
-            platform: linux
-            arch: x64
+            rust_targets: "x86_64-unknown-linux-gnu"
           - os: ubuntu-24.04-arm
-            rust_target: aarch64-unknown-linux-gnu
-            platform: linux
-            arch: arm64
+            rust_targets: "aarch64-unknown-linux-gnu"
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.rust_target }}
-      - name: Build release binary
-        run: cargo build --release --target ${{ matrix.rust_target }}
-      - name: Prepare package dir
+          targets: ${{ matrix.rust_targets }}
+      - name: Build release binaries
         shell: bash
         run: |
           set -euo pipefail
-          NAME="code-beaver-orca-${{ matrix.platform }}-${{ matrix.arch }}"
-          mkdir -p "dist/$NAME/bin"
-          cp "target/${{ matrix.rust_target }}/release/code-beaver" "dist/$NAME/bin/code-beaver"
-          chmod +x "dist/$NAME/bin/code-beaver"
-          cp "packages/orca-platform/$NAME/package.json" "dist/$NAME/package.json"
-          cp "packages/orca-platform/$NAME/README.md" "dist/$NAME/README.md"
-          node -e "const fs=require('fs'); const p=JSON.parse(fs.readFileSync('dist/$NAME/package.json')); p.version='${{ inputs.version }}'; fs.writeFileSync('dist/$NAME/package.json', JSON.stringify(p,null,2)+'\n');"
-      - name: Upload binary package
+          for target in ${{ matrix.rust_targets }}; do
+            echo "== build $target"
+            cargo build --release --target "$target"
+          done
+      - name: Prepare package dirs
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          for target in ${{ matrix.rust_targets }}; do
+            NAME="code-beaver-orca-$(node -e "const t=process.argv[1].split('-'); const os=t[1]==='apple'?'darwin':'linux'; const arch=t[0]==='x86_64'?'x64':'arm64'; console.log(os+'-'+arch)" "$target")"
+            mkdir -p "dist/$NAME/bin"
+            cp "target/$target/release/code-beaver" "dist/$NAME/bin/code-beaver"
+            chmod +x "dist/$NAME/bin/code-beaver"
+            cp "packages/orca-platform/$NAME/package.json" "dist/$NAME/package.json"
+            cp "packages/orca-platform/$NAME/README.md" "dist/$NAME/README.md"
+            node -e "const fs=require('fs'); const f=process.argv[1]+'/package.json'; const p=JSON.parse(fs.readFileSync(f)); p.version=process.env.VERSION; fs.writeFileSync(f, JSON.stringify(p,null,2)+'\n');" "dist/$NAME"
+          done
+        env:
+          VERSION: ${{ inputs.version }}
+      - name: Upload binary packages
         uses: actions/upload-artifact@v4
         with:
-          name: code-beaver-orca-${{ matrix.platform }}-${{ matrix.arch }}
-          path: dist/code-beaver-orca-${{ matrix.platform }}-${{ matrix.arch }}
+          name: platform-packages-${{ matrix.os }}
+          path: dist/code-beaver-orca-*
 
   publish:
     name: Package and publish
@@ -100,8 +103,8 @@ jobs:
           set -euo pipefail
           VERSION="${{ inputs.version }}"
           node -e "const fs=require('fs'); for (const f of ['packages/opencode/package.json','packages/opencode/plugins/code-beaver/package.json','packages/orca/package.json']) { const p=JSON.parse(fs.readFileSync(f)); p.version=process.env.VERSION; if(p.optionalDependencies){ for(const k of Object.keys(p.optionalDependencies)) p.optionalDependencies[k]=process.env.VERSION; } fs.writeFileSync(f, JSON.stringify(p,null,2)+'\n'); }"
-          node -e "const fs=require('fs'),g=require('glob'); for (const f of glob.sync('packages/orca-platform/*/package.json')) { const p=JSON.parse(fs.readFileSync(f)); p.version=process.env.VERSION; fs.writeFileSync(f, JSON.stringify(p,null,2)+'\n'); }" 2>/dev/null || node -e "const fs=require('fs'),path=require('path'); const base='packages/orca-platform'; for(const d of fs.readdirSync(base)){const f=path.join(base,d,'package.json'); if(fs.existsSync(f)){const p=JSON.parse(fs.readFileSync(f)); p.version=process.env.VERSION; fs.writeFileSync(f, JSON.stringify(p,null,2)+'\n');}}"
-          for d in dist/platforms/code-beaver-orca-*; do
+          node -e "const fs=require('fs'),path=require('path'); const base='packages/orca-platform'; for(const d of fs.readdirSync(base)){const f=path.join(base,d,'package.json'); if(fs.existsSync(f)){const p=JSON.parse(fs.readFileSync(f)); p.version=process.env.VERSION; fs.writeFileSync(f, JSON.stringify(p,null,2)+'\n');}}"
+          for d in dist/platforms/*/code-beaver-orca-*; do
             node -e "const fs=require('fs'); const f=process.argv[1]+'/package.json'; const p=JSON.parse(fs.readFileSync(f)); p.version=process.env.VERSION; fs.writeFileSync(f, JSON.stringify(p,null,2)+'\n');" "$d"
           done
         env:
@@ -115,7 +118,7 @@ jobs:
           mkdir -p dist/npm
           (cd packages/opencode && npm pack --pack-destination ../../dist/npm)
           (cd packages/orca && npm pack --pack-destination ../../dist/npm)
-          for d in dist/platforms/code-beaver-orca-*; do
+          for d in dist/platforms/*/code-beaver-orca-*; do
             (cd "$d" && npm pack --pack-destination ../../../dist/npm)
           done
           ls -la dist/npm
@@ -126,7 +129,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for d in dist/platforms/code-beaver-orca-*; do
+          for d in dist/platforms/*/code-beaver-orca-*; do
             echo "== publish $(basename "$d")"
             (cd "$d" && npm publish --access public)
           done
