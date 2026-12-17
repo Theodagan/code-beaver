@@ -6,6 +6,10 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
+# Shipped installer copies must not drift from the canonical root install.sh.
+diff -q install.sh packages/opencode/install.sh >/dev/null
+diff -q install.sh packages/orca/install.sh >/dev/null
+
 echo "== cargo test"
 cargo test --quiet
 echo "== daemon + CLI end-to-end"

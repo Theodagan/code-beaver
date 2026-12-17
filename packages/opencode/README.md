@@ -22,6 +22,14 @@ opencode.example.json   what to add to your opencode configuration
 
 ## Install (GitHub Packages)
 
+One command (recommended — no npm token needed):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Theodagan/code-beaver/main/install.sh | bash
+```
+
+Or install the package through npm (needs a classic PAT with `read:packages` in `~/.npmrc`):
+
 ```sh
 npm install -g @theodagan/code-beaver-opencode --registry=https://npm.pkg.github.com
 # or: bun add -g @theodagan/code-beaver-opencode --registry=https://npm.pkg.github.com

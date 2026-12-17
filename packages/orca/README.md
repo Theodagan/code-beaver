@@ -4,8 +4,16 @@ Code Beaver plugin for [Orca](https://orca.dev): retained code reviews and findi
 
 ## Install
 
+One command (recommended — no npm token needed):
+
 ```sh
-orca plugin install @theodagan/code-beaver-orca
+curl -fsSL https://raw.githubusercontent.com/Theodagan/code-beaver/main/install.sh | bash
+```
+
+Or through npm (needs a classic PAT with `read:packages` in `~/.npmrc`):
+
+```sh
+orca plugin install @theodagan/code-beaver-orca --registry=https://npm.pkg.github.com
 ```
 
 Orca will report a permission fingerprint; review the requested capabilities and rerun with the reported `--approve <fingerprint>`.

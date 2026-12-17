@@ -58,7 +58,17 @@ the chat shows a short acknowledgement. Your Plan agent's instructions govern pl
 
 ## Get started
 
-Installation is currently **from source**. Clone the repository, then choose your host:
+One command (interactive; pick OpenCode, Orca, or both — no npm token needed):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Theodagan/code-beaver/main/install.sh | bash
+```
+
+It downloads the release tarballs, installs what it detects under `~/.code-beaver/`, updates your
+OpenCode `opencode.json` (with a backup next to it) and can register the Orca plugin. Non-interactive
+flags are available: `install.sh --opencode | --orca | --both [--agents|--no-agents] [--version vX.Y.Z]`.
+
+Install from source instead by cloning the repository, then choose your host:
 
 ```sh
 git clone https://github.com/Theodagan/code-beaver.git
