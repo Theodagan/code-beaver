@@ -1,6 +1,6 @@
 {
   "name": "@theodagan/code-beaver-orca",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Code Beaver plugin for Orca: retained code reviews and findings backed by the local code-beaver daemon.",
   "license": "MIT",
   "type": "module",
@@ -25,10 +25,10 @@
     "postinstall": "node -e \"process.exit(0)\""
   },
   "optionalDependencies": {
-    "@theodagan/code-beaver-orca-darwin-arm64": "0.1.2",
-    "@theodagan/code-beaver-orca-darwin-x64": "0.1.2",
-    "@theodagan/code-beaver-orca-linux-x64": "0.1.2",
-    "@theodagan/code-beaver-orca-linux-arm64": "0.1.2"
+    "@theodagan/code-beaver-orca-darwin-arm64": "0.1.3",
+    "@theodagan/code-beaver-orca-darwin-x64": "0.1.3",
+    "@theodagan/code-beaver-orca-linux-x64": "0.1.3",
+    "@theodagan/code-beaver-orca-linux-arm64": "0.1.3"
   },
   "publishConfig": {
     "registry": "https://npm.pkg.github.com",

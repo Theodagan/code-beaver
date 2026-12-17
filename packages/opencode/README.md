@@ -72,6 +72,9 @@ Restart OpenCode after changing the configuration. The daemon connection is sele
 connected, all services use the shared checkout store. A connection failure is reported rather than
 silently switching stores. Storage mode never changes implicitly; reload after changing modes.
 
+> The one-command installer patches `opencode.json` losslessly (JSONC comments and trailing commas are
+> preserved) and writes a `.code-beaver-backup` next to the file before changing it.
+
 Existing OpenCode findings are not imported into the daemon. A clean break is supported; the package
 neither migrates nor deletes your old records automatically.
 

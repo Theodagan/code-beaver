@@ -65,8 +65,9 @@ curl -fsSL https://raw.githubusercontent.com/Theodagan/code-beaver/main/install.
 ```
 
 It downloads the release tarballs, installs what it detects under `~/.code-beaver/`, updates your
-OpenCode `opencode.json` (with a backup next to it) and can register the Orca plugin. Non-interactive
-flags are available: `install.sh --opencode | --orca | --both [--agents|--no-agents] [--version vX.Y.Z]`.
+OpenCode `opencode.json` (with a backup next to it; JSONC comments/trailing commas preserved) and can
+register the Orca plugin. Non-interactive flags are available:
+`install.sh --opencode | --orca | --both [--agents|--no-agents] [--version vX.Y.Z]`.
 
 Install from source instead by cloning the repository, then choose your host:
 

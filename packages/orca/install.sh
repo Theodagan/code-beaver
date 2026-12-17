@@ -70,14 +70,14 @@ fi
 case "$VERSION" in v*) ;; *) VERSION="v$VERSION" ;; esac
 log "Code Beaver installer ($VERSION)"
 
-fetch_asset() { # fetch_asset <asset-name> <destination-file>
+fetch_asset() { # fetch_asset <asset-name> <destination-file> [required-entry]
   local url="https://github.com/$REPO/releases/download/$VERSION/$1"
   local attempt
   for attempt in 1 2 3; do
     curl -fSL --retry 3 -o "$2" "$url" || { sleep 3; continue; }
     # Newly created releases can briefly serve a placeholder page instead of
-    # the asset; verify the payload is really a gzip archive before use.
-    if tar -tzf "$2" >/dev/null 2>&1; then return 0; fi
+    # the asset; verify the payload is a tar.gz carrying the expected file.
+    if tar -tzf "$2" 2>/dev/null | grep -qF "${3:-package/}"; then return 0; fi
     sleep 3
   done
   die "Could not download a valid $1 (release $VERSION)"
@@ -155,31 +155,11 @@ install_opencode() {
   [ -f "$cfg" ] && cp "$cfg" "$cfg.code-beaver-backup"
 
   command -v node >/dev/null 2>&1 || die "node is required to update $cfg (or add the entries by hand)"
-  node -e '
-    const fs = require("fs");
-    const [, file, pkgPath, instr] = process.argv;
-    let cfg = {};
-    if (fs.existsSync(file)) {
-      try { cfg = JSON.parse(fs.readFileSync(file, "utf8")); }
-      catch { console.error(`Could not parse ${file} (JSONC comments?); add these entries by hand:`); 
-              console.error(`  instructions: ["${instr}"]`);
-              console.error(`  plugins: [{ "package": "${pkgPath}", "options": { "daemon": false } }]`);
-              process.exit(3); }
-    } else { cfg = { "$schema": "https://opencode.ai/config.json" }; }
-    cfg.instructions = Array.isArray(cfg.instructions) ? cfg.instructions : [];
-    if (!cfg.instructions.includes(instr)) cfg.instructions.push(instr);
-    cfg.plugins = Array.isArray(cfg.plugins) ? cfg.plugins : [];
-    const obj = { package: pkgPath, options: { daemon: false } };
-    let replaced = false;
-    cfg.plugins = cfg.plugins.map((p) => {
-      const name = typeof p === "string" ? p : p && p.package;
-      if (typeof name === "string" && name.includes("code-beaver")) { replaced = true; return obj; }
-      return p;
-    });
-    if (!replaced) cfg.plugins.push(obj);
-    fs.writeFileSync(file, JSON.stringify(cfg, null, 2) + "\n");
-    console.log(`Updated ${file} (backup: ${file}.code-beaver-backup)`);
-  ' "$cfg" "$pkg_path" "$instr" || warn "Configuration step skipped — see the messages above."
+  if ! node "$dest/scripts/install-patch-config.mjs" "$cfg" "$pkg_path" "$instr"; then
+    warn "Could not patch $cfg automatically; add these entries by hand (comments preserved):"
+    echo "  instructions: [\"$instr\"]"
+    echo "  plugins: [{ \"package\": \"$pkg_path\", \"options\": { \"daemon\": false } }]"
+  fi
 
   if [ "$AGENTS" = "yes" ] || { [ -z "$AGENTS" ] && [ "$(ask "Install Sherlock/debug/hound agent definitions? [Yn]" "Y")" != "n" ]; }; then
     (cd "$dest" && node scripts/install-agents.mjs) || warn "agents:install failed; run it in $dest"
@@ -217,7 +197,7 @@ install_orca() {
   rm -f "$tgz"
 
   tgz="$(mktemp "${TMPDIR:-/tmp}/cb-orca-bin.XXXXXX.tgz")"
-  fetch_asset "theodagan-code-beaver-orca-$platform-${VERSION#v}.tgz" "$tgz"
+  fetch_asset "theodagan-code-beaver-orca-$platform-${VERSION#v}.tgz" "$tgz" "package/bin/code-beaver"
   tar -xzf "$tgz" -C "$dest" --strip-components=1
   rm -f "$tgz"
   chmod +x "$dest/bin/code-beaver"
