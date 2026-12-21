@@ -91,7 +91,7 @@ jobs:
           scope: "@theodagan"
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: "1.2.5"
+          bun-version: "1.4.2"
       - uses: actions/download-artifact@v4
         with:
           path: dist/platforms
