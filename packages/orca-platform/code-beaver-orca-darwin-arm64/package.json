@@ -1,6 +1,6 @@
 {
   "name": "@theodagan/code-beaver-orca-darwin-arm64",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "code-beaver daemon binary for darwin arm64 (used by code-beaver-orca).",
   "license": "MIT",
   "os": [

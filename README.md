@@ -166,19 +166,23 @@ the CLI. The daemon starts on demand; it does not run a model itself.
 The public OpenCode package includes eight Code Beaver skills, the Sherlock/debug/hound agent
 fleet, brainstorming, Orca diagnostics and permission-recovery support.
 
-Keep your model choices and additional permissions in native `agents` entries. Add private
-instructions without copying the public prompt:
+Keep model choices in native `agents` entries. Add permissions and private instructions through
+the Code Beaver plugin entry's `options`, without copying the public prompt:
 
 ```json
 {
-  "agentInstructions": {
-    "Sherlock": ["~/.config/opencode/instructions/sherlock-personal.md"]
+  "agents": {
+    "Sherlock": {
+      "permissions": [{ "action": "skill", "resource": "my-private-skill", "effect": "allow" }],
+      "instructions": ["~/.config/opencode/instructions/sherlock-personal.md"]
+    }
   }
 }
 ```
 
-Place this under the Code Beaver plugin entry's `options`. Files extend only the named agent's
-model context and load at plugin startup. Permissions remain separately configured in OpenCode.
+Rules are appended after the agent's own, so they override its catch-alls (native
+`agents.<id>.permissions` do not: OpenCode merges them before Markdown agent rules). Instruction
+files extend only the named agent's model context and load at plugin startup.
 
 Plannotator, standalone visual-explanation workflows and other personal skills remain separately
 installed and privately configured. The public plugin's native finding Explain needs no external

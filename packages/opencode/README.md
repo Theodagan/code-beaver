@@ -87,7 +87,8 @@ neither migrates nor deletes your old records automatically.
 | `daemonPath` | discovery | Explicit binary path; an invalid path is an error, never a fallback to another binary |
 | `daemon` | `true` | Requires sharing; `false` selects standalone storage; a string specifies the binary path |
 | `explainerOutputs` | `["html", "excalidraw"]` | Native explainer files; also supports `markdown` |
-| `agentInstructions` | `{}` | Agent ID → ordered private instruction file paths |
+| `agents` | `{}` | Agent ID → `{ permissions, instructions }` private extensions (see below) |
+| `agentInstructions` | `{}` | Agent ID → ordered private instruction file paths (same as `agents.<id>.instructions`) |
 
 Checkout settings override JSON defaults. Display preferences merge per field; roles, model
 provider restrictions, report language and companion requests all read the same effective defaults.
@@ -112,57 +113,60 @@ Required investigation and native finding-explanation skills are registered by t
 does not install other plugins, commands, account settings, or a personal OpenCode configuration.
 Orca browser diagnostics require Orca; web integrations require their connected services.
 
-Agent definitions contain no model pins or personal filesystem grants. Configure them through
-OpenCode's native `agents` map in your own `opencode.json(c)`:
+Agent definitions contain no model pins or personal filesystem grants. Extend them in two places:
+
+- **Models, steps and other scalar fields:** OpenCode's native `agents` map in `opencode.json(c)`.
+- **Permission rules and private instructions:** the plugin's `agents` option.
 
 ```json
 {
   "agents": {
-    "Sherlock": {
-      "model": "your-provider/your-model",
-      "steps": 80,
-      "permissions": [
-        { "action": "my_private_tool", "resource": "*", "effect": "allow" }
-      ]
-    },
+    "Sherlock": { "model": "your-provider/your-model", "steps": 80 },
     "hound": { "model": "your-provider/your-research-model" }
-  }
+  },
+  "plugins": [
+    {
+      "package": "@theodagan/code-beaver-opencode@latest",
+      "options": {
+        "agents": {
+          "Sherlock": {
+            "permissions": [{ "action": "my_private_tool", "resource": "*", "effect": "allow" }],
+            "instructions": ["~/.config/opencode/instructions/sherlock-personal.md"]
+          }
+        }
+      }
+    }
+  ]
 }
 ```
 
-Native merging replaces scalar fields and appends permission rules, with the last matching
-rule taking precedence. A `system` override replaces the prompt. Bundled helpers receive no
-automatic review-tool grants; explicit private tool rules on other agents are also preserved.
-Existing skills with the same ID take precedence over bundled skills.
+Do not put permission rules in native `agents.<id>.permissions` for these agents: OpenCode merges
+global JSON rules *before* a Markdown agent's own frontmatter rules, so the agent's catch-all
+`* * deny` overrides them. The plugin appends `agents.<id>.permissions` after every other rule
+(re-applied whenever agents reload), so they are the last match and win. Any agent ID works,
+not only the bundled ones. A native `system` override replaces the prompt. Bundled helpers
+receive no automatic review-tool grants; explicit private tool rules on other agents are also
+preserved. Existing skills with the same ID take precedence over bundled skills.
 
 The public skill set is the seven review skills (`code-beaver-context`, `code-beaver-detailed`,
 `code-beaver-diff`, `code-beaver-export-findings`, `code-beaver-findings`, `code-beaver-report`,
 `code-beaver-review`), the distinct `code-beaver-explain` finding workflow, `stormy-brainstorm`,
 `orca-cli`, `common-ask-tui` and `permission-denied-fallback`. Standalone `explain`,
 visual-explainer, Plannotator, document/prototype skills, Diffity and other personal workflows
-remain separately installed. Grant access to personal skills in `agents.Sherlock.permissions`.
+remain separately installed. Grant access to personal skills in the plugin's `agents.Sherlock.permissions` option.
 
 ## Private instruction files
 
-Extend the public prompt using plugin options instead of copying it into `agents.Sherlock.system`:
-
-```json
-{
-  "package": "/path/to/code-beaver/packages/opencode/plugins/code-beaver",
-  "options": {
-    "agentInstructions": {
-      "Sherlock": ["~/.config/opencode/instructions/sherlock-personal.md"]
-    }
-  }
-}
-```
+Extend the public prompt using the plugin's `agents.<id>.instructions` option (shown above)
+instead of copying it into native `agents.Sherlock.system`. The older `agentInstructions` map
+(`{ "Sherlock": ["…"] }`) still works; files from both are appended in that order.
 
 Only explicitly configured files are read. `~/` expands to the user's home; relative paths resolve
 from the invocation directory. Files load when the plugin starts; restart after editing them.
 Their text is appended to the selected agent's system context on each model request, including
 after compaction; it does not replace the public prompt or grant tools. Keep banners, presentation
-preferences and optional private helper policies in these private files. Models and permission
-rules remain native JSON configuration. Keep private files out of the public package.
+preferences and optional private helper policies in these private files. Models stay in native
+JSON; permission rules go in the plugin's `agents` option. Keep private files out of the public package.
 
 Native finding Explain always works through the plugin server: it validates the same spec shape
 as the daemon, reads real source, writes `.code-beaver/explainers/`, and saves the explainer on

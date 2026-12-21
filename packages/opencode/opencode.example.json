@@ -21,7 +21,7 @@
         "reportLanguage": "english",
         "dispatchModelProviders": [],
         "explainerOutputs": ["html", "excalidraw"],
-        "agentInstructions": {},
+        "agents": {},
         "toolGrantExclude": [],
         "daemon": false,
         "daemonPath": ""

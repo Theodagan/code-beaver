@@ -18,12 +18,12 @@ import {
   type CompanionSession,
 } from "../../main/daemon.ts"
 import { addBundledSkills } from "./bundled.ts"
-import { applyReviewToolPermissions } from "./agent-permissions.ts"
+import { parseAgentOverrides, registerAgentPermissions, type AgentOverrides } from "./agent-permissions.ts"
 import { applyAgentInstructions, loadAgentInstructions, type AgentInstructionFiles } from "./agent-instructions"
 import type { CheckoutSettings } from "../../contracts/review.ts"
 import { withSettingsDefaults } from "../../main/effective-store"
 import { connectDaemon } from "./connect-daemon"
-export { applyReviewToolPermissions } from "./agent-permissions.ts"
+export { applyReviewToolPermissions, applyAgentOverrides } from "./agent-permissions.ts"
 
 /**
  * Plugin options from opencode.json that provide defaults for checkout settings.
@@ -38,6 +38,19 @@ export interface CodeBeaverPluginOptions extends Partial<CheckoutSettings> {
   daemonPath?: string
   /** Private instruction files appended to each named native agent's effective prompt. */
   agentInstructions?: AgentInstructionFiles
+  /**
+   * Private per-agent extensions: permission rules appended after the agent's own rules (so they
+   * win over its catch-alls) and instruction files appended to its prompt on every request.
+   */
+  agents?: AgentOverrides
+}
+
+/** `agentInstructions` and `agents.<id>.instructions` together, in that order. */
+function instructionFiles(options: CodeBeaverPluginOptions | undefined, overrides: AgentOverrides) {
+  const files: AgentInstructionFiles = { ...(options?.agentInstructions ?? {}) }
+  for (const [id, entry] of Object.entries(overrides))
+    if (entry.instructions?.length) files[id] = [...(files[id] ?? []), ...entry.instructions]
+  return files
 }
 
 /** A host timestamp: epoch milliseconds, a Date, or an Effect DateTime. */
@@ -66,7 +79,8 @@ export function createCodeBeaverV2Server() {
     // blocked around writers, and reset only after a separate confirmation.
     id: "code-beaver",
     async setup(ctx) {
-      const instructions = await loadAgentInstructions(ctx.options?.agentInstructions, ctx.location.directory)
+      const overrides = parseAgentOverrides(ctx.options?.agents)
+      const instructions = await loadAgentInstructions(instructionFiles(ctx.options, overrides), ctx.location.directory)
       // Resolve the backend before registering hooks. A failed shared-daemon startup
       // must not register a half-initialized plugin or create a separate findings pool.
       const daemon = await connectDaemon(ctx.options ?? {}, findDaemonBinary, (binary) => new DaemonClient(binary))
@@ -247,7 +261,9 @@ export function createCodeBeaverV2Server() {
       const exclude = Array.isArray(ctx.options?.toolGrantExclude)
         ? ctx.options.toolGrantExclude.filter((id): id is string => typeof id === "string")
         : []
-      const agentRules = await ctx.agent.transform((editor) => applyReviewToolPermissions(editor, exclude))
+      const agentRules = await registerAgentPermissions(ctx as never, { exclude, overrides }, (error) =>
+        debugLog(`agent permissions: ${error.message}`),
+      )
       const privateContext = await ctx.session.hook("context", (event) => applyAgentInstructions(event, instructions))
 
       const abort = new AbortController()

@@ -53,9 +53,17 @@ describe("installed host contracts", () => {
     expect(pkg.exports["./tui-v2"]).toBe("./src/hosts/opencode/tui.tsx")
     expect(pkg.exports["./server"]).toBe("./src/hosts/opencode/server.ts")
     expect(pkg.exports["./tui"]).toBe("./src/hosts/opencode/tui.tsx")
-    const entrypoints = Host.resolve({ directory: new URL("..", import.meta.url).pathname, name: "code-beaver" })
-    expect(entrypoints.server).toEndWith("/src/hosts/opencode/server.ts")
-    expect(entrypoints.tui).toEndWith("/src/hosts/opencode/tui.tsx")
+    // A directory install resolves by file convention to the root forwarders, which must
+    // re-export the src/hosts/opencode runtime and nothing else.
+    const entrypoints = Host.resolve({ directory: new URL("..", import.meta.url).pathname })
+    expect(entrypoints.server).toEndWith("/code-beaver/server.ts")
+    expect(entrypoints.tui).toEndWith("/code-beaver/tui.tsx")
+    const server = await import(entrypoints.server!)
+    const tui = await import(entrypoints.tui!)
+    const runtimeServer = await import("../src/hosts/opencode/server.ts")
+    const runtimeTui = await import("../src/hosts/opencode/tui.tsx")
+    expect(server.default).toBe(runtimeServer.default)
+    expect(tui.default).toBe(runtimeTui.default)
     // The legacy runtime is retired; no root index.mjs/tui.mjs may shadow the src entries.
     for (const legacy of ["../index.mjs", "../tui.mjs"])
       expect(await readFile(new URL(legacy, import.meta.url), "utf8").catch(() => undefined)).toBeUndefined()
