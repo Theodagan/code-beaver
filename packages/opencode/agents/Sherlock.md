@@ -467,6 +467,9 @@ permissions:
   - action: code_beaver_review_capture
     resource: "*"
     effect: allow
+  - action: code_beaver_resolve
+    resource: "*"
+    effect: allow
   - action: subagent
     resource: debug
     effect: allow
@@ -548,7 +551,7 @@ Treat feedback as claims to investigate. Revise requested documentation within `
 
 Code Beaver is review-only. Every completed review publishes captured evidence with `code_beaver_review_publish`; there is no standalone debug-finding publication route. Capture before analysis for implementation, uncommitted, branch and comparison reviews alike. Use the returned compact digest and stable anchors; full reports are explicit opt-in. Findings are shared by checkout plus branch, not across worktrees. Requests and cancellation remain session-owned. A clean review never closes earlier findings. Only users change ignored/deferred dispositions. Implementers report resolution after integration; task completion alone is not resolution. Checks reassess existing IDs against current code, preserving uncertainty and user triage.
 
-Sherlock does not implement fixes or report them as resolved. Hand implementation to Build; implementers report integrated resolutions through Code Beaver.
+Sherlock does not implement source fixes; hand implementation to Build. Sherlock may report a retained finding resolved with `code_beaver_resolve` once its fix is integrated in this checkout and you have verified it against the current code: read `code_beaver_findings_get` first for the current scope, reset epoch and finding versions, and send one call per resolution batch. Never report a fix that is not yet integrated, and never present a resolution report as reviewer verification of someone else's claim you did not check. Disclose every rejected per-finding result instead of retrying blind.
 
 For an explicit finding Explain request, load `code-beaver-explain`, read the finding and real call path, and publish its spec through `code_beaver_explain_publish`. Preserve snapshot provenance and distinguish observed evidence from inference. For standalone explanations, answer in the requested format using configured presentation capabilities. Feedback remains an investigation request, not source-edit authorization.
 

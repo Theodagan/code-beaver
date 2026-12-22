@@ -64,9 +64,10 @@ One command (interactive; pick OpenCode, Orca, or both — no npm token needed):
 curl -fsSL https://raw.githubusercontent.com/Theodagan/code-beaver/main/install.sh | bash
 ```
 
-It downloads the release tarballs, installs what it detects under `~/.code-beaver/`, updates your
-OpenCode `opencode.json` (with a backup next to it; JSONC comments/trailing commas preserved) and can
-register the Orca plugin. Non-interactive flags are available:
+It downloads the release tarballs, installs what it detects under `~/.code-beaver/`, registers the
+OpenCode plugin in `opencode.json` (server) and the global `cli.json` (TUI), each with a backup next
+to it and JSONC comments/trailing commas preserved, and can register the Orca plugin. Run it again
+to update. Non-interactive flags are available:
 `install.sh --opencode | --orca | --both [--agents|--no-agents] [--version vX.Y.Z]`.
 
 Install from source instead by cloning the repository, then choose your host:
@@ -110,6 +111,13 @@ Merge this into your `opencode.json`, replacing `/absolute/path/to/code-beaver` 
     }
   ]
 }
+```
+
+Register the TUI half (sidebar, panel, chat cards) in the global `~/.config/opencode/cli.json`,
+the only place OpenCode loads terminal plugins from:
+
+```json
+{ "plugins": ["/absolute/path/to/code-beaver/packages/opencode/plugins/code-beaver"] }
 ```
 
 Keep your other instruction and plugin entries. Restart OpenCode, select Sherlock and ask it to
@@ -250,6 +258,11 @@ Use Rust/Cargo, Bun, Node.js and Orca's CLI to run the full validation pipeline:
 ```sh
 scripts/check.sh
 ```
+
+It includes `scripts/opencode-install-e2e.py`, which packs the OpenCode plugin, runs the real
+installer on an isolated OpenCode home, checks effective agent permissions on a private server and
+that the server and TUI halves load in a real terminal. Set `CB_E2E_MODEL=provider/model` to add a
+live Sherlock turn (it uses your provider logins and deletes its session).
 
 | Directory | Responsibility |
 |---|---|

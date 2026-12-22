@@ -11,7 +11,7 @@ const bundledAgents = new Set(
 )
 
 type Rule = { action: string; resource: string; effect: "allow" | "deny" | "ask" }
-type Agent = { id: unknown; permissions: Rule[] }
+type Agent = { id: unknown; permissions: Rule[]; mode?: unknown; hidden?: unknown }
 type Editor = {
   list(): readonly Agent[]
   update(id: string, update: (agent: Agent) => void): void
@@ -26,6 +26,15 @@ export const reviewToolActions = [
   "code_beaver_explain_prepare",
   "code_beaver_resolve",
 ]
+
+/**
+ * The resolution pair: reading current finding scope and reporting an integrated fix. Every
+ * visible primary agent keeps it even when `toolGrantExclude` withholds the review tools, so any
+ * agent that implements a fix can report it.
+ */
+export const resolutionToolActions = ["code_beaver_findings_get", "code_beaver_resolve"]
+
+const isPrimary = (agent: Agent) => (agent.mode === "primary" || agent.mode === "all") && agent.hidden !== true
 
 const matchesAction = (pattern: string, action: string) =>
   new RegExp(
@@ -124,7 +133,7 @@ export function agentNeedsEdit(
   agent: Agent,
   options: { exclude?: readonly string[]; overrides?: AgentOverrides },
 ) {
-  const draft: Agent = { id: agent.id, permissions: agent.permissions.map((rule) => ({ ...rule })) }
+  const draft: Agent = { ...agent, permissions: agent.permissions.map((rule) => ({ ...rule })) }
   applyAgentPermissions({ list: () => [draft], update: (_id, update) => update(draft) }, options)
   return draft.permissions.length !== agent.permissions.length
 }
@@ -187,9 +196,15 @@ export async function registerAgentPermissions(
 
 export function applyReviewToolPermissions(editor: Editor, exclude: readonly string[] = []) {
   for (const agent of editor.list()) {
-    if (exclude.includes(String(agent.id)) || bundledAgents.has(String(agent.id))) continue
+    if (bundledAgents.has(String(agent.id))) continue
+    const actions = !exclude.includes(String(agent.id))
+      ? reviewToolActions
+      : isPrimary(agent)
+        ? resolutionToolActions
+        : []
+    if (!actions.length) continue
     editor.update(String(agent.id), (draft) => {
-      for (const action of reviewToolActions) {
+      for (const action of actions) {
         // Explicit tool rules (including tool-family wildcards) remain authoritative.
         // The general catch-all alone still receives the historical plugin defaults.
         if (draft.permissions.some((rule) => rule.action !== "*" && matchesAction(rule.action, action))) continue

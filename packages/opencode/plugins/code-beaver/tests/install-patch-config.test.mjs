@@ -1,0 +1,89 @@
+import assert from "node:assert/strict"
+import { mkdtempSync, readFileSync, writeFileSync, existsSync } from "node:fs"
+import { tmpdir } from "node:os"
+import path from "node:path"
+import { test } from "node:test"
+import { parse } from "jsonc-parser"
+import {
+  patchCliConfigFile,
+  patchCliConfigText,
+  patchConfigText,
+} from "../../../scripts/install-patch-config.mjs"
+
+const pkgPath = "/home/me/.code-beaver/opencode"
+const instr = `${pkgPath}/instructions/code-beaver-resolution.md`
+const read = (text) => parse(text, [], { allowTrailingComma: true })
+
+test("cli.json: creates the plugins list with the install path", () => {
+  const { text, changed } = patchCliConfigText("", { pkgPath })
+  assert.equal(changed, true)
+  assert.deepEqual(read(text), { $schema: "https://opencode.ai/v2/cli.json", plugins: [pkgPath] })
+})
+
+test("cli.json: repoints a legacy string entry in place, keeping order, comments and other plugins", () => {
+  const input = `{
+  // my terminal plugins
+  "plugins": [
+    "./plugins/brief-me",
+    "./plugins/code-beaver",
+    "./plugins/retry-later",
+  ],
+  "session": { "sidebar": "auto" }
+}
+`
+  const { text } = patchCliConfigText(input, { pkgPath })
+  assert.match(text, /\/\/ my terminal plugins/)
+  assert.deepEqual(read(text).plugins, ["./plugins/brief-me", pkgPath, "./plugins/retry-later"])
+  assert.deepEqual(read(text).session, { sidebar: "auto" })
+})
+
+test("cli.json: keeps the options of an object entry and is idempotent", () => {
+  const input = JSON.stringify({ plugins: [{ package: "@theodagan/code-beaver-opencode", options: { x: 1 } }] })
+  const once = patchCliConfigText(input, { pkgPath })
+  assert.deepEqual(read(once.text).plugins, [{ package: pkgPath, options: { x: 1 } }])
+  const twice = patchCliConfigText(once.text, { pkgPath })
+  assert.equal(twice.changed, false)
+})
+
+test("cli.json: appends when Code Beaver is absent, and refuses unparseable input", () => {
+  assert.deepEqual(read(patchCliConfigText('{ "plugins": ["./a"] }', { pkgPath }).text).plugins, ["./a", pkgPath])
+  assert.throws(() => patchCliConfigText('{ "plugins": [', { pkgPath }), /parse error/)
+})
+
+test("cli.json file: creates a missing file and backs up an existing one before changing it", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "cb-cli-"))
+  const fresh = path.join(dir, "fresh.json")
+  assert.equal(patchCliConfigFile(fresh, { pkgPath }).status, "created")
+  assert.deepEqual(read(readFileSync(fresh, "utf8")).plugins, [pkgPath])
+  assert.equal(patchCliConfigFile(fresh, { pkgPath }).status, "up-to-date")
+
+  const existing = path.join(dir, "cli.json")
+  writeFileSync(existing, '{ "plugins": ["./plugins/code-beaver"] }\n')
+  assert.equal(patchCliConfigFile(existing, { pkgPath }).status, "updated")
+  assert.equal(readFileSync(`${existing}.code-beaver-backup`, "utf8"), '{ "plugins": ["./plugins/code-beaver"] }\n')
+  assert.ok(existsSync(existing))
+})
+
+test("opencode.json: repoints an existing entry and keeps its options (plus the backend default)", () => {
+  const input = JSON.stringify({ plugins: [{ package: "./plugins/code-beaver", options: { toolGrantExclude: ["x"] } }] })
+  const data = read(patchConfigText(input, { pkgPath, instr }).text)
+  assert.deepEqual(data.plugins, [{ package: pkgPath, options: { toolGrantExclude: ["x"], daemon: false } }])
+  assert.deepEqual(data.instructions, [instr])
+})
+
+test("opencode.json: an upgraded entry without a backend choice gets standalone storage; an explicit choice is kept", () => {
+  const upgraded = read(patchConfigText(JSON.stringify({ plugins: ["./x", { package: "./plugins/code-beaver", options: { a: 1 } }] }), { pkgPath, instr }).text)
+  assert.deepEqual(upgraded.plugins[1], { package: pkgPath, options: { a: 1, daemon: false } })
+  const legacyString = read(patchConfigText(JSON.stringify({ plugins: ["./plugins/code-beaver"] }), { pkgPath, instr }).text)
+  assert.deepEqual(legacyString.plugins, [{ package: pkgPath, options: { daemon: false } }])
+  const shared = read(patchConfigText(JSON.stringify({ plugins: [{ package: pkgPath, options: { daemon: true } }] }), { pkgPath, instr }).text)
+  assert.deepEqual(shared.plugins, [{ package: pkgPath, options: { daemon: true } }])
+})
+
+test("re-running against an install folder without 'code-beaver' in its path updates in place", () => {
+  const custom = "/opt/tools/cb/opencode"
+  const once = patchConfigText(JSON.stringify({ plugins: [{ package: custom, options: { a: 1, daemon: false } }] }), { pkgPath: custom, instr })
+  assert.deepEqual(read(once.text).plugins, [{ package: custom, options: { a: 1, daemon: false } }])
+  const cli = patchCliConfigText(JSON.stringify({ plugins: [custom] }), { pkgPath: custom })
+  assert.equal(cli.changed, false)
+})

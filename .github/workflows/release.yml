@@ -102,7 +102,7 @@ jobs:
         run: |
           set -euo pipefail
           VERSION="${{ inputs.version }}"
-          node -e "const fs=require('fs'); for (const f of ['packages/opencode/package.json','packages/opencode/plugins/code-beaver/package.json','packages/orca/package.json']) { const p=JSON.parse(fs.readFileSync(f)); p.version=process.env.VERSION; if(p.optionalDependencies){ for(const k of Object.keys(p.optionalDependencies)) p.optionalDependencies[k]=process.env.VERSION; } fs.writeFileSync(f, JSON.stringify(p,null,2)+'\n'); }"
+          node -e "const fs=require('fs'); for (const f of ['packages/opencode/package.json','packages/opencode/plugins/code-beaver/package.json','packages/orca/package.json','packages/orca/orca-plugin.json']) { const p=JSON.parse(fs.readFileSync(f)); p.version=process.env.VERSION; if(p.optionalDependencies){ for(const k of Object.keys(p.optionalDependencies)) p.optionalDependencies[k]=process.env.VERSION; } fs.writeFileSync(f, JSON.stringify(p,null,2)+'\n'); }"
           node -e "const fs=require('fs'),path=require('path'); const base='packages/orca-platform'; for(const d of fs.readdirSync(base)){const f=path.join(base,d,'package.json'); if(fs.existsSync(f)){const p=JSON.parse(fs.readFileSync(f)); p.version=process.env.VERSION; fs.writeFileSync(f, JSON.stringify(p,null,2)+'\n');}}"
           for d in dist/platforms/*/code-beaver-orca-*; do
             node -e "const fs=require('fs'); const f=process.argv[1]+'/package.json'; const p=JSON.parse(fs.readFileSync(f)); p.version=process.env.VERSION; fs.writeFileSync(f, JSON.stringify(p,null,2)+'\n');" "$d"

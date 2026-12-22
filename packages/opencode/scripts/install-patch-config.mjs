@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /**
  * Patch an OpenCode config (JSON or JSONC) to register the Code Beaver plugin
- * and its resolution instruction — without destroying comments or formatting.
+ * and its resolution instruction, and the terminal config (cli.json) to register
+ * its TUI — without destroying comments or formatting.
  *
- * Usage: node install-patch-config.mjs <config-file> <plugin-abs-path> <instructions-abs-path>
+ * Usage: node install-patch-config.mjs <config-file> <plugin-abs-path> <instructions-abs-path> [cli-config-file]
  *
  * Exit 0: patched (or already up to date).  Exit 3: could not patch safely;
  * caller should print the manual entries.  Never rewrites the whole file.
@@ -29,14 +30,11 @@ function parseErrors(text) {
   return errors;
 }
 
-function isCodeBeaver(entry) {
-  if (typeof entry === "string") return entry.includes("code-beaver");
-  return Boolean(
-    entry &&
-      typeof entry === "object" &&
-      typeof entry.package === "string" &&
-      entry.package.includes("code-beaver"),
-  );
+// An entry is ours when it names Code Beaver or is this exact install (CODE_BEAVER_HOME may be
+// any folder, so the install path need not contain "code-beaver").
+function isCodeBeaver(entry, pkgPath) {
+  const target = typeof entry === "string" ? entry : entry && typeof entry === "object" ? entry.package : undefined;
+  return typeof target === "string" && (target === pkgPath || target.includes("code-beaver"));
 }
 
 export function patchConfigText(text, { pkgPath, instr }) {
@@ -75,7 +73,7 @@ export function patchConfigText(text, { pkgPath, instr }) {
   if (!Array.isArray(data?.plugins)) {
     apply(["plugins"], [{ package: pkgPath, options: { daemon: false } }]);
   } else {
-    const idx = plugins.findIndex(isCodeBeaver);
+    const idx = plugins.findIndex((entry) => isCodeBeaver(entry, pkgPath));
     if (idx === -1) {
       apply(["plugins", plugins.length], { package: pkgPath, options: { daemon: false } }, {
         isArrayInsertion: true,
@@ -84,9 +82,13 @@ export function patchConfigText(text, { pkgPath, instr }) {
       const entry = plugins[idx];
       if (typeof entry === "string") {
         apply(["plugins", idx], { package: pkgPath, options: { daemon: false } });
-      } else if (entry.package !== pkgPath) {
+      } else {
         // Preserve the user's existing options; only point at this install.
-        apply(["plugins", idx, "package"], pkgPath);
+        if (entry.package !== pkgPath) apply(["plugins", idx, "package"], pkgPath);
+        // This install ships no daemon: an entry that never chose a backend gets standalone
+        // storage instead of the shared-daemon default it could not start.
+        if (entry.options?.daemon === undefined && entry.options?.daemonPath === undefined)
+          apply(["plugins", idx, "options", "daemon"], false);
       }
     }
   }
@@ -97,6 +99,63 @@ export function patchConfigText(text, { pkgPath, instr }) {
     throw new Error("patched config did not re-parse cleanly");
   }
   return { text: out, changed };
+}
+
+// OpenCode loads terminal (TUI) plugins only from the global cli.json `plugins` list.
+const CLI_SCHEMA = "https://opencode.ai/v2/cli.json"
+
+export function patchCliConfigText(text, { pkgPath }) {
+  if (!text.trim()) text = `{\n  "$schema": "${CLI_SCHEMA}"\n}\n`
+  const errors = parseErrors(text)
+  if (errors.length) {
+    const e = errors[0]
+    throw new Error(`parse error at offset ${e.offset}: ${printParseErrorCode(e.error)}`)
+  }
+  const data = parse(text, [], { allowTrailingComma: true })
+  let out = text
+  let changed = false
+  const apply = (jsonPath, value, options = {}) => {
+    const edits = modify(out, jsonPath, value, { ...FORMAT, ...options })
+    if (!edits.length) return
+    out = applyEdits(out, edits)
+    changed = true
+  }
+  const plugins = Array.isArray(data?.plugins) ? data.plugins : undefined
+  if (!plugins) {
+    apply(["plugins"], [pkgPath])
+  } else {
+    const idx = plugins.findIndex((entry) => isCodeBeaver(entry, pkgPath))
+    if (idx === -1) apply(["plugins", plugins.length], pkgPath, { isArrayInsertion: true })
+    else if (typeof plugins[idx] === "string") {
+      if (plugins[idx] !== pkgPath) apply(["plugins", idx], pkgPath)
+    } else if (plugins[idx].package !== pkgPath) {
+      // Keep the user's TUI options; only point at this install.
+      apply(["plugins", idx, "package"], pkgPath)
+    }
+  }
+  if (parseErrors(out).length) throw new Error("patched cli config did not re-parse cleanly")
+  return { text: out, changed }
+}
+
+function writePatched(file, { text, changed }) {
+  if (!existsSync(file)) {
+    writeFileSync(file, text)
+    return { status: "created", changed: true }
+  }
+  if (!changed) return { status: "up-to-date", changed: false }
+  const backup = `${file}.code-beaver-backup`
+  if (!existsSync(backup)) copyFileSync(file, backup)
+  writeFileSync(file, text)
+  if (parseErrors(readFileSync(file, "utf8")).length) {
+    copyFileSync(backup, file)
+    throw new Error("written config failed to re-parse; restored backup")
+  }
+  return { status: "updated", changed: true }
+}
+
+export function patchCliConfigFile(file, { pkgPath }) {
+  const original = existsSync(file) ? readFileSync(file, "utf8") : ""
+  return writePatched(file, patchCliConfigText(original, { pkgPath }))
 }
 
 export function patchConfigFile(file, { pkgPath, instr }) {
@@ -125,20 +184,24 @@ export function patchConfigFile(file, { pkgPath, instr }) {
 }
 
 function main(argv = process.argv.slice(2)) {
-  const [file, pkgPath, instr] = argv;
+  const [file, pkgPath, instr, cliFile] = argv;
   if (!file || !pkgPath || !instr) {
     console.error(
-      "Usage: node scripts/install-patch-config.mjs <config-file> <plugin-abs-path> <instructions-abs-path>",
+      "Usage: node scripts/install-patch-config.mjs <config-file> <plugin-abs-path> <instructions-abs-path> [cli-config-file]",
     );
     process.exit(2);
   }
-  try {
-    const result = patchConfigFile(path.resolve(file), { pkgPath, instr });
-    console.log(`${result.status}: ${file}`);
-  } catch (error) {
-    // Manual-entry fallback; the installer owns the user-facing message.
-    console.error(`code-beaver: could not patch ${file}: ${error.message}`);
-    process.exit(3);
+  for (const [target, patch] of [
+    [file, () => patchConfigFile(path.resolve(file), { pkgPath, instr })],
+    ...(cliFile ? [[cliFile, () => patchCliConfigFile(path.resolve(cliFile), { pkgPath })]] : []),
+  ]) {
+    try {
+      console.log(`${patch().status}: ${target}`);
+    } catch (error) {
+      // Manual-entry fallback; the installer owns the user-facing message.
+      console.error(`code-beaver: could not patch ${target}: ${error.message}`);
+      process.exit(3);
+    }
   }
 }
 

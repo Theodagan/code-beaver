@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Every check, in the order a failure is cheapest to read:
 # Rust unit tests → daemon/CLI end-to-end → opencode plugin (typecheck, suites, against the
-# daemon) → Orca worker loads under Node → Orca manifest, panel render and worker test.
+# daemon) → opencode install end-to-end → Orca worker loads under Node → Orca manifest, panel
+# render and worker test.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -9,6 +10,12 @@ cd "$ROOT"
 # Shipped installer copies must not drift from the canonical root install.sh.
 diff -q install.sh packages/opencode/install.sh >/dev/null
 diff -q install.sh packages/orca/install.sh >/dev/null
+# Every published manifest carries the release version (Orca shows orca-plugin.json's).
+node -e '
+const v = require("./packages/opencode/package.json").version
+const m = require("./packages/orca/orca-plugin.json").version
+const o = require("./packages/orca/package.json").version
+if (m !== v || o !== v) { console.error(`version drift: opencode ${v}, orca ${o}, orca-plugin.json ${m}`); process.exit(1) }'
 
 echo "== cargo test"
 cargo test --quiet
@@ -17,6 +24,8 @@ cargo build --quiet
 scripts/e2e.sh target/debug/code-beaver
 echo "== opencode plugin"
 scripts/check-opencode.sh
+echo "== opencode install end-to-end (installer, permissions, TUI load)"
+out="$(scripts/opencode-install-e2e.py 2>&1)" || { echo "$out"; exit 1; }; echo "$out" | tail -1
 echo "== Orca plugin"
 scripts/build-orca.sh >/dev/null
 cd packages/orca

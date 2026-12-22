@@ -28,6 +28,13 @@ One command (recommended — no npm token needed):
 curl -fsSL https://raw.githubusercontent.com/Theodagan/code-beaver/main/install.sh | bash
 ```
 
+It installs the plugin under `~/.code-beaver/opencode` and registers it in both OpenCode files:
+`opencode.json` (the server half and the resolution instruction; an entry that never chose a
+storage backend gets `daemon: false`) and the global terminal config `~/.config/opencode/cli.json`
+(the TUI half: sidebar, panel and chat cards; OpenCode loads terminal plugins only from there).
+An existing Code Beaver entry is repointed in place with its options kept. To update, run the
+installer again. `--agents` also links the bundled `Sherlock`, `debug` and `hound` definitions.
+
 Or install the package through npm (needs a classic PAT with `read:packages` in `~/.npmrc`):
 
 ```sh
@@ -51,6 +58,12 @@ Then add the plugin to your `opencode.json` (see `opencode.example.json` for the
 }
 ```
 
+and register the TUI half in `~/.config/opencode/cli.json`:
+
+```json
+{ "plugins": ["@theodagan/code-beaver-opencode"] }
+```
+
 Install Sherlock and its bundled direct helpers as native OpenCode agents (optional; project-local install shown):
 
 ```sh
@@ -72,8 +85,8 @@ Restart OpenCode after changing the configuration. The daemon connection is sele
 connected, all services use the shared checkout store. A connection failure is reported rather than
 silently switching stores. Storage mode never changes implicitly; reload after changing modes.
 
-> The one-command installer patches `opencode.json` losslessly (JSONC comments and trailing commas are
-> preserved) and writes a `.code-beaver-backup` next to the file before changing it.
+> The one-command installer patches `opencode.json` and `cli.json` losslessly (JSONC comments and
+> trailing commas are preserved) and writes a `.code-beaver-backup` next to each file before changing it.
 
 Existing OpenCode findings are not imported into the daemon. A clean break is supported; the package
 neither migrates nor deletes your old records automatically.
@@ -83,7 +96,7 @@ neither migrates nor deletes your old records automatically.
 | Option | Default | |
 |---|---|---|
 | `findingRetentionDays` | 30 | Days findings and evidence are kept |
-| `toolGrantExclude` | `[]` | Agents that do not get the Code Beaver tools |
+| `toolGrantExclude` | `[]` | Agents that do not get the Code Beaver review tools. Visible primary agents still get `code_beaver_findings_get` and `code_beaver_resolve`, so any agent that implements a fix can report it; an explicit rule in the agent wins |
 | `daemonPath` | discovery | Explicit binary path; an invalid path is an error, never a fallback to another binary |
 | `daemon` | `true` | Requires sharing; `false` selects standalone storage; a string specifies the binary path |
 | `explainerOutputs` | `["html", "excalidraw"]` | Native explainer files; also supports `markdown` |

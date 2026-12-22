@@ -42,3 +42,26 @@ test("review grants have no hard-coded exclusion", () => {
   applyReviewToolPermissions(editor)
   expect(agent.permissions.some((rule) => rule.action === "code_beaver_resolve")).toBe(true)
 })
+
+test("excluded primary agents keep the resolution pair; excluded subagents and hidden agents get nothing", () => {
+  const deny = () => [{ action: "*", resource: "*", effect: "deny" }]
+  const agents = [
+    { id: "lead", mode: "primary", permissions: deny() },
+    { id: "both", mode: "all", permissions: deny() },
+    { id: "helper", mode: "subagent", permissions: deny() },
+    { id: "internal", mode: "primary", hidden: true, permissions: deny() },
+    { id: "optout", mode: "primary", permissions: [...deny(), { action: "code_beaver_resolve", resource: "*", effect: "deny" }] },
+  ]
+  const editor = {
+    list: () => agents,
+    update: (id: string, update: (agent: (typeof agents)[number]) => void) => update(agents.find((a) => a.id === id)!),
+  } as unknown as Parameters<typeof applyReviewToolPermissions>[0]
+  applyReviewToolPermissions(editor, agents.map((agent) => agent.id))
+  const granted = (id: string) => agents.find((a) => a.id === id)!.permissions.slice(1).map((rule) => `${rule.action}:${rule.effect}`)
+  expect(granted("lead")).toEqual(["code_beaver_findings_get:allow", "code_beaver_resolve:allow"])
+  expect(granted("both")).toEqual(["code_beaver_findings_get:allow", "code_beaver_resolve:allow"])
+  expect(granted("helper")).toEqual([])
+  expect(granted("internal")).toEqual([])
+  // An explicit rule in the agent stays authoritative.
+  expect(granted("optout")).toEqual(["code_beaver_resolve:deny", "code_beaver_findings_get:allow"])
+})

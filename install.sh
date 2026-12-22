@@ -13,7 +13,8 @@
 #   --scope global|project   where to write the OpenCode configuration
 #   -y, --non-interactive    never prompt; use defaults
 #
-# Environment overrides: CODE_BEAVER_HOME (install root), CODE_BEAVER_VERSION.
+# Environment overrides: CODE_BEAVER_HOME (install root), CODE_BEAVER_VERSION,
+# CODE_BEAVER_ASSET_DIR (read release tarballs from this folder instead of GitHub; for testing).
 set -euo pipefail
 
 REPO="Theodagan/code-beaver"
@@ -25,7 +26,7 @@ AGENTS=""
 SCOPE=""
 ASSUME_YES=0
 
-usage() { sed -n '2,20p' "$0"; }
+usage() { sed -n '2,21p' "$0"; }
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -62,6 +63,9 @@ ask() { # ask "Question?" default  -> echoes the chosen value
 }
 
 # --- resolve version ----------------------------------------------------------
+if [ -z "$VERSION" ] && [ -n "${CODE_BEAVER_ASSET_DIR:-}" ]; then
+  die "CODE_BEAVER_ASSET_DIR needs --version"
+fi
 if [ -z "$VERSION" ]; then
   log "Resolving the latest release"
   VERSION="$(curl -fsSL -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest" | sed -E 's#.*/tag/##')" \
@@ -71,6 +75,11 @@ case "$VERSION" in v*) ;; *) VERSION="v$VERSION" ;; esac
 log "Code Beaver installer ($VERSION)"
 
 fetch_asset() { # fetch_asset <asset-name> <destination-file> [required-entry]
+  if [ -n "${CODE_BEAVER_ASSET_DIR:-}" ]; then
+    cp "$CODE_BEAVER_ASSET_DIR/$1" "$2" 2>/dev/null || die "Missing $1 in $CODE_BEAVER_ASSET_DIR"
+    tar -tzf "$2" 2>/dev/null | grep -qF "${3:-package/}" || die "Invalid $1 in $CODE_BEAVER_ASSET_DIR"
+    return 0
+  fi
   local url="https://github.com/$REPO/releases/download/$VERSION/$1"
   local attempt
   for attempt in 1 2 3; do
@@ -155,10 +164,18 @@ install_opencode() {
   [ -f "$cfg" ] && cp "$cfg" "$cfg.code-beaver-backup"
 
   command -v node >/dev/null 2>&1 || die "node is required to update $cfg (or add the entries by hand)"
-  if ! node "$dest/scripts/install-patch-config.mjs" "$cfg" "$pkg_path" "$instr"; then
-    warn "Could not patch $cfg automatically; add these entries by hand (comments preserved):"
-    echo "  instructions: [\"$instr\"]"
-    echo "  plugins: [{ \"package\": \"$pkg_path\", \"options\": { \"daemon\": false } }]"
+  # The TUI half (sidebar, panel, chat cards) loads only from the global terminal config.
+  local cli_cfg="$xdg/opencode/cli.json"
+  mkdir -p "$(dirname "$cli_cfg")"
+  [ -f "$cli_cfg" ] && cp "$cli_cfg" "$cli_cfg.code-beaver-backup"
+
+  if ! node "$dest/scripts/install-patch-config.mjs" "$cfg" "$pkg_path" "$instr" "$cli_cfg"; then
+    warn "Could not patch the configuration automatically; add these entries by hand (comments preserved):"
+    echo "  $cfg:"
+    echo "    instructions: [\"$instr\"]"
+    echo "    plugins: [{ \"package\": \"$pkg_path\", \"options\": { \"daemon\": false } }]"
+    echo "  $cli_cfg:"
+    echo "    plugins: [\"$pkg_path\"]"
   fi
 
   if [ "$AGENTS" = "yes" ] || { [ -z "$AGENTS" ] && [ "$(ask "Install Sherlock/debug/hound agent definitions? [Yn]" "Y")" != "n" ]; }; then
