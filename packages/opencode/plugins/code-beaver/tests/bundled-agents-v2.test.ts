@@ -43,7 +43,7 @@ type Config = Record<string, { model?: string; steps?: number; permissions?: Rul
 type MarkdownFile = { id: string; system: string; fields?: Record<string, unknown>; permissions: Rule[] }
 
 /** OpenCode's agent composition, as probed: edits registered before the sources run first. */
-function host({ config = {}, files = [] }: { config?: Config; files?: MarkdownFile[] }) {
+function host({ config = {}, files = [], after = [] }: { config?: Config; files?: MarkdownFile[]; after?: ((agents: Agent[]) => void)[] }) {
   type Edit = (editor: { list(): Agent[]; update(id: string, fn: (a: Agent) => void): void }) => void
   let early: Edit[] = []
   let late: Edit[] = []
@@ -78,6 +78,8 @@ function host({ config = {}, files = [] }: { config?: Config; files?: MarkdownFi
       }
     }
     for (const edit of late) edit(editor(agents))
+    // Other plugins' edits that land after everything (runway-strip appends a prompt paragraph).
+    for (const edit of after) edit(agents)
     return agents
   }
   return {
@@ -97,10 +99,14 @@ function host({ config = {}, files = [] }: { config?: Config; files?: MarkdownFi
           const entry: Edit = (editor) => edit(editor)
           if (sourcesReady) late = [...late, entry]
           else early = [...early, entry]
+          // Like OpenCode, every registration change recomputes agents and announces it.
+          const announce = () => queueMicrotask(() => events.forEach((listener) => listener({ type: "agent.updated" })))
+          announce()
           return {
             dispose: () => {
               early = early.filter((e) => e !== entry)
               late = late.filter((e) => e !== entry)
+              announce()
             },
           }
         },
@@ -208,6 +214,26 @@ describe("bundled agents registered by the plugin", () => {
     expect(decide(sherlock.permissions, "generate_image", "x")).toBe("ask")
     expect(decide(sherlock.permissions, "subagent", "croqueur")).toBe(decide(defs[0]!.permissions, "subagent", "croqueur"))
     expect(h.registrations).toBeLessThanOrEqual(2)
+    await registration.dispose()
+  })
+
+  test("another plugin appending to the prompt keeps its paragraph and the edit settles", async () => {
+    const strip = "\n\nBefore explicit strip operations, load the `runway-strip` skill."
+    const h = host({ after: [(agents) => agents.forEach((a) => a.system !== undefined && (a.system += strip))] })
+    const registration = await settle(h, { bundled: defs })
+    for (const def of defs) expect(h.materialize().find((a) => a.id === def.id)!.system).toBe(def.system + strip)
+    expect(h.registrations).toBeLessThanOrEqual(2)
+    await registration.dispose()
+  })
+
+  test("never re-registers forever when something keeps undoing the edit", async () => {
+    // A host or plugin rule that always lands after the edit and drops the review grants.
+    const h = host({ after: [(agents) => agents.forEach((a) => (a.permissions = a.permissions.filter((r) => !r.action.startsWith("code_beaver_"))))] })
+    const registration = await settle(h, { bundled: defs })
+    const settled = h.registrations
+    for (let i = 0; i < 40; i++) await Bun.sleep(5)
+    expect(h.registrations).toBe(settled)
+    expect(settled).toBeLessThanOrEqual(4)
     await registration.dispose()
   })
 

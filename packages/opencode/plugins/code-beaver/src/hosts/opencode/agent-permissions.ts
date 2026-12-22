@@ -177,10 +177,17 @@ export async function registerAgentPermissions(
   let registration = await ctx.agent.transform(edit)
   const abort = new AbortController()
   let disposed = false
+  // The listing the last re-registration answered. Seeing it again means re-registering changed
+  // nothing (another plugin or the host undoes the edit), so stop: each re-registration emits
+  // `agent.updated`, and answering it again would loop forever.
+  let answered: string | undefined
   const reconcile = async () => {
     const listed = (await ctx.agent.list()) as Agent[] | { data?: Agent[] }
     const agents = Array.isArray(listed) ? listed : (listed?.data ?? [])
     if (disposed || !agentsNeedEdit(agents, options)) return
+    const snapshot = JSON.stringify(agents)
+    if (snapshot === answered) return
+    answered = snapshot
     const next = await ctx.agent.transform(edit)
     const previous = registration
     registration = next

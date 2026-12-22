@@ -38,7 +38,9 @@ cd packages/orca
 export CODE_BEAVER_HOME="$(mktemp -d "${TMPDIR:-/tmp}/cb-check-home.XXXXXX")"
 export CODE_BEAVER_ASSET_DIR="$CODE_BEAVER_HOME/no-assets"
 mkdir -p "$CODE_BEAVER_ASSET_DIR"
-trap 'rm -rf "${CODE_BEAVER_HOME:?}"' EXIT
+# The checks start a daemon in that home: stop it (only it) before removing the home.
+orca_daemon="$PWD/bin/code-beaver"
+trap '"$orca_daemon" stop >/dev/null 2>&1; rm -rf "${CODE_BEAVER_HOME:?}"' EXIT
 # Orca runs the worker with Node's type stripping: no enums, no parameter properties, explicit .ts imports.
 node --no-warnings --input-type=module -e "import('./src/worker.ts').then(() => console.log('worker loads under Node'))"
 orca plugin validate . | head -1

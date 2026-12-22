@@ -109,7 +109,8 @@ export function bundledRulesInEffect(permissions: readonly Rule[], block: readon
 export function bundledAgentNeedsEdit(agent: Agent | undefined, def: BundledAgent, overrides: readonly Rule[] = []) {
   if (!agent) return true
   if (ownedByPerson(agent, def.id)) return false
-  if (agent.system !== def.system) return true
+  // Other plugins may add to the prompt (an appended paragraph); the bundled prompt must survive whole.
+  if (typeof agent.system !== "string" || !agent.system.includes(def.system)) return true
   if (bundledRulesInEffect(agent.permissions, def.permissions, overrides)) return false
   // Bounded: transforms re-run from the sources on every recompute, so two copies is the most
   // one pass can need; never grow further if a host rule lands after the block anyway.
@@ -128,7 +129,7 @@ export function applyBundledAgents(
     if (!bundledAgentNeedsEdit(current, def, own)) continue
     editor.update(def.id, (draft) => {
       if (!draft.name) draft.name = def.name
-      draft.system = def.system
+      if (typeof draft.system !== "string" || !draft.system.includes(def.system)) draft.system = def.system
       Object.assign(draft, structuredClone(def.fields))
       draft.permissions ??= []
       if (!bundledRulesInEffect(draft.permissions, def.permissions, own) && blockCount(draft.permissions, def.permissions) < 2)
