@@ -18,6 +18,7 @@ import {
   type CompanionSession,
 } from "../../main/daemon.ts"
 import { addBundledSkills } from "./bundled.ts"
+import { createPlanHandoffs } from "./plan-handoffs.ts"
 import { parseAgentOverrides, registerAgentPermissions, type AgentOverrides } from "./agent-permissions.ts"
 import { applyAgentInstructions, loadAgentInstructions, type AgentInstructionFiles } from "./agent-instructions"
 import type { CheckoutSettings } from "../../contracts/review.ts"
@@ -87,16 +88,15 @@ export function createCodeBeaverV2Server() {
       const queue = createRequestQueue()
       let emitChanged = async (_sessionID: string): Promise<unknown> => undefined
       const changed = (sessionID: string) => emitChanged(sessionID).catch(() => undefined)
-      // Plan dispatch (send-plan-dispatch.ts) delivers its packet through this: queued text is
-      // spliced into that one session's very next model request only, never persisted or shown in
-      // chat (verified live: docs/plans/fire-on-click-dispatch-f1c7e2/spike-results.md, S-plan).
-      const pendingPlanContext = new Map<string, string>()
-      const planContextHook = await ctx.session.hook("context", (event) => {
-        const text = pendingPlanContext.get(event.sessionID)
-        if (text === undefined) return
-        pendingPlanContext.delete(event.sessionID)
-        if (Array.isArray(event.messages))
-          event.messages.push({ role: "user", content: [{ type: "text", text }] } as (typeof event.messages)[number])
+      // Plan dispatch (send-plan-dispatch.ts) delivers its packet through this: kept in the
+      // plugin's own storage and spliced after its visible dispatch line in every model request of
+      // that session (each agent step, later turns, compaction), never posted as chat content.
+      const planHandoffs = createPlanHandoffs(ctx.storage as never)
+      const planContextHook = await ctx.session.hook("context", async (event) => {
+        await planHandoffs.apply(event).catch((error) => debugLog(`plan hand-off: ${error}`))
+      })
+      const planCompactionHook = await ctx.session.hook("compaction", async (event) => {
+        await planHandoffs.apply(event).catch((error) => debugLog(`plan hand-off: ${error}`))
       })
       const storage = daemon ? createDaemonStorage(daemon, ctx.storage as never) : ctx.storage
       const pluginOptions: CodeBeaverPluginOptions = ctx.options ?? {}
@@ -117,7 +117,7 @@ export function createCodeBeaverV2Server() {
         undefined,
         changed,
         queue,
-        (sessionID, text) => pendingPlanContext.set(sessionID, text),
+        (sessionID, handoff) => planHandoffs.remember(sessionID, { ...handoff, at: Date.now() }),
         storage,
         pluginOptions,
       )
@@ -315,6 +315,7 @@ export function createCodeBeaverV2Server() {
         await privateContext.dispose()
         await tools.dispose()
         await planContextHook.dispose()
+        await planCompactionHook.dispose()
         await rpc.dispose()
       }
     },

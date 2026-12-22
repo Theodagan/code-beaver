@@ -13,6 +13,9 @@
 #   --scope global|project   where to write the OpenCode configuration
 #   -y, --non-interactive    never prompt; use defaults
 #
+# Both plugins share one daemon, installed in $CODE_BEAVER_HOME/bin/code-beaver, so OpenCode and
+# Orca see the same findings.
+#
 # Environment overrides: CODE_BEAVER_HOME (install root), CODE_BEAVER_VERSION,
 # CODE_BEAVER_ASSET_DIR (read release tarballs from this folder instead of GitHub; for testing).
 set -euo pipefail
@@ -26,7 +29,7 @@ AGENTS=""
 SCOPE=""
 ASSUME_YES=0
 
-usage() { sed -n '2,21p' "$0"; }
+usage() { sed -n '2,24p' "$0"; }
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -120,6 +123,43 @@ if [ "$WANT_OPENCODE" = 0 ] && [ "$WANT_ORCA" = 0 ]; then
 fi
 
 # ============================================================================
+# Shared daemon: one binary both plugins start, so they share one findings pool
+# ============================================================================
+DAEMON="$CODE_BEAVER_HOME/bin/code-beaver"
+install_daemon() {
+  local os arch
+  case "$(uname -s)" in
+    Darwin) os=darwin ;;
+    Linux)  os=linux ;;
+    *) die "Unsupported OS for the Code Beaver daemon: $(uname -s)" ;;
+  esac
+  case "$(uname -m)" in
+    x86_64|amd64)        arch=x64 ;;
+    arm64|aarch64)       arch=arm64 ;;
+    *) die "Unsupported architecture: $(uname -m)" ;;
+  esac
+  local platform="$os-$arch" tgz="$WORK/daemon.tgz"
+  log "Installing the shared $platform daemon"
+  fetch_asset "theodagan-code-beaver-orca-$platform-${VERSION#v}.tgz" "$tgz" "package/bin/code-beaver"
+  mkdir -p "$WORK/daemon" "$CODE_BEAVER_HOME/bin"
+  tar -xzf "$tgz" -C "$WORK/daemon" --strip-components=1
+  # Copy beside the target, then rename: a running daemon keeps its own file, never a half-written one.
+  cp "$WORK/daemon/bin/code-beaver" "$DAEMON.new"
+  chmod +x "$DAEMON.new"
+  mv -f "$DAEMON.new" "$DAEMON"
+  log "Daemon installed in $DAEMON"
+}
+
+# A daemon that is already running keeps serving its old binary. Stop it once everything is in
+# place; the plugins reconnect and start the installed one.
+restart_daemon() {
+  # `stop` never starts a daemon; it prints "stopped" only when one was running.
+  if [ "$("$DAEMON" stop 2>/dev/null </dev/null)" = "stopped" ]; then
+    log "Stopped the running daemon; OpenCode and Orca restart it from $DAEMON on their next request"
+  fi
+}
+
+# ============================================================================
 # OpenCode plugin
 # ============================================================================
 install_opencode() {
@@ -178,7 +218,7 @@ install_opencode() {
     warn "Could not patch the configuration automatically; add these entries by hand (comments preserved):"
     echo "  $cfg:"
     echo "    instructions: [\"$instr\"]"
-    echo "    plugins: [{ \"package\": \"$pkg_path\", \"options\": { \"daemon\": false } }]"
+    echo "    plugins: [\"$pkg_path\"]"
     echo "  $cli_cfg:"
     echo "    plugins: [\"$pkg_path\"]"
   fi
@@ -188,7 +228,7 @@ install_opencode() {
   fi
 
   log "OpenCode plugin installed in $dest"
-  echo "   Restart OpenCode to load it. Standalone storage (daemon: false) needs no daemon."
+  echo "   Restart OpenCode to load it. It shares findings with Orca through $DAEMON."
 }
 
 # ============================================================================
@@ -199,32 +239,15 @@ install_orca() {
   local dest="$CODE_BEAVER_HOME/orca"
   mkdir -p "$dest"
 
-  local os arch
-  case "$(uname -s)" in
-    Darwin) os=darwin ;;
-    Linux)  os=linux ;;
-    *) die "Unsupported OS for the bundled daemon: $(uname -s)" ;;
-  esac
-  case "$(uname -m)" in
-    x86_64|amd64)        arch=x64 ;;
-    arm64|aarch64)       arch=arm64 ;;
-    *) die "Unsupported architecture: $(uname -m)" ;;
-  esac
-  local platform="$os-$arch"
-
-  local tgz
-  tgz="$WORK/orca.tgz"
+  local tgz="$WORK/orca.tgz"
   fetch_asset "theodagan-code-beaver-orca-${VERSION#v}.tgz" "$tgz"
   tar -xzf "$tgz" -C "$dest" --strip-components=1
   rm -f "$tgz"
+  # Earlier installs kept a private daemon copy here; the plugin now uses the shared one.
+  rm -f "$dest/bin/code-beaver"
+  rmdir "$dest/bin" 2>/dev/null || true
 
-  tgz="$WORK/orca-bin.tgz"
-  fetch_asset "theodagan-code-beaver-orca-$platform-${VERSION#v}.tgz" "$tgz" "package/bin/code-beaver"
-  tar -xzf "$tgz" -C "$dest" --strip-components=1
-  rm -f "$tgz"
-  chmod +x "$dest/bin/code-beaver"
-
-  log "Plugin and $platform daemon installed in $dest"
+  log "Plugin installed in $dest"
   if command -v orca >/dev/null 2>&1; then
     echo "   Registering with Orca (it will print a permission fingerprint):"
     orca plugin install "$dest" || true
@@ -239,8 +262,10 @@ install_orca() {
 # ============================================================================
 # Run
 # ============================================================================
+install_daemon
 [ "$WANT_OPENCODE" = 1 ] && install_opencode
 [ "$WANT_ORCA" = 1 ] && install_orca
+restart_daemon
 
 echo
 log "Done ($VERSION). Findings, reviews and fixes now survive the chat. 🦫"

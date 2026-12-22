@@ -23,12 +23,20 @@ export interface PlanChannel {
   /** Starts (or steers into) the turn with a short, human-only line. Never the packet itself. */
   prompt(input: { sessionID: string; id: string; delivery: "steer"; text: string }): Promise<unknown>
   /**
-   * Queues `text` to be spliced into this session's very next model request only. It is never
-   * persisted to the transcript and never rendered in chat — the host's own `context` hook
-   * delivers it straight to the model and nothing else ever sees it (verified live: see
-   * docs/plans/fire-on-click-dispatch-f1c7e2/spike-results.md, S-plan).
+   * Keeps `text` as model input that follows the visible `anchor` line in this session: every
+   * later model request (Plan's next steps, later turns, compaction) carries it right after that
+   * line. It is never posted to the transcript and never rendered in chat. Resolves once the
+   * packet is stored, so the turn started next already sees it.
    */
-  deliverHidden(sessionID: string, text: string): void
+  deliverHidden(sessionID: string, handoff: PlanHandoffInput): void | Promise<unknown>
+}
+
+export interface PlanHandoffInput {
+  /** The dispatch record id. */
+  id: string
+  /** The visible line the packet follows; unique per dispatch. */
+  anchor: string
+  text: string
 }
 
 export interface PlanDispatchPorts {
@@ -119,12 +127,10 @@ async function deliver(
 ) {
   await channel.switchAgent({ sessionID, agent })
   if (model) await channel.switchModel({ sessionID, model })
-  channel.deliverHidden(sessionID, planDispatchPrompt(packet))
   const count = packet.findings.length
-  await channel.prompt({
-    sessionID,
-    id: `msg_plan_dispatch_${id.slice(-24)}`,
-    delivery: "steer",
-    text: `Dispatching ${count} finding${count === 1 ? "" : "s"} to ${agent}.`,
-  })
+  // The short reference makes the line unique, so its packet is spliced after exactly this
+  // dispatch's line even when two dispatches have the same size.
+  const text = `Dispatching ${count} finding${count === 1 ? "" : "s"} to ${agent} (dispatch ${id.slice(-6)}).`
+  await channel.deliverHidden(sessionID, { id, anchor: text, text: planDispatchPrompt(packet) })
+  await channel.prompt({ sessionID, id: `msg_plan_dispatch_${id.slice(-24)}`, delivery: "steer", text })
 }

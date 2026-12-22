@@ -304,3 +304,13 @@ test('review, publish, export, dispatch, check, patch and commands through the d
     rmSync(repo, { recursive: true, force: true })
   }
 })
+
+test('the shared install location comes right after the Daemon path setting, before any bundled copy', () => {
+  const env = { HOME: '/home/u', PATH: '/usr/bin' }
+  const list = main.daemonCandidates('/plugins/cb/src', env)
+  assert.equal(list[0], '/home/u/.code-beaver/bin/code-beaver')
+  assert.ok(list.indexOf('/plugins/cb/bin/code-beaver') > 0)
+  assert.equal(main.daemonCandidates('/plugins/cb/src', env, '/custom/code-beaver')[0], '/custom/code-beaver')
+  assert.equal(main.daemonCandidates('/plugins/cb/src', env, '/custom/code-beaver')[1], '/home/u/.code-beaver/bin/code-beaver')
+  assert.equal(main.daemonCandidates('/x', { ...env, CODE_BEAVER_HOME: '/opt/cb' })[0], '/opt/cb/bin/code-beaver')
+})

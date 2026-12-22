@@ -68,27 +68,26 @@ export function patchConfigText(text, { pkgPath, instr }) {
     apply(["instructions", instructions.length], instr, { isArrayInsertion: true });
   }
 
-  // plugins: update an existing code-beaver entry, or append one.
+  // plugins: update an existing code-beaver entry, or append one. New entries use the shared
+  // daemon (the plugin default): the installer puts it in ~/.code-beaver/bin, where the OpenCode
+  // and Orca plugins both look, so both see one findings pool.
   const plugins = Array.isArray(data?.plugins) ? data.plugins : [];
+  let standalone = false;
   if (!Array.isArray(data?.plugins)) {
-    apply(["plugins"], [{ package: pkgPath, options: { daemon: false } }]);
+    apply(["plugins"], [pkgPath]);
   } else {
     const idx = plugins.findIndex((entry) => isCodeBeaver(entry, pkgPath));
     if (idx === -1) {
-      apply(["plugins", plugins.length], { package: pkgPath, options: { daemon: false } }, {
-        isArrayInsertion: true,
-      });
+      apply(["plugins", plugins.length], pkgPath, { isArrayInsertion: true });
     } else {
       const entry = plugins[idx];
       if (typeof entry === "string") {
-        apply(["plugins", idx], { package: pkgPath, options: { daemon: false } });
+        if (entry !== pkgPath) apply(["plugins", idx], pkgPath);
       } else {
-        // Preserve the user's existing options; only point at this install.
+        // Preserve the user's existing options, including an explicit storage choice; only point
+        // at this install.
         if (entry.package !== pkgPath) apply(["plugins", idx, "package"], pkgPath);
-        // This install ships no daemon: an entry that never chose a backend gets standalone
-        // storage instead of the shared-daemon default it could not start.
-        if (entry.options?.daemon === undefined && entry.options?.daemonPath === undefined)
-          apply(["plugins", idx, "options", "daemon"], false);
+        standalone = entry.options?.daemon === false;
       }
     }
   }
@@ -98,7 +97,7 @@ export function patchConfigText(text, { pkgPath, instr }) {
   if (outErrors.length) {
     throw new Error("patched config did not re-parse cleanly");
   }
-  return { text: out, changed };
+  return { text: out, changed, standalone };
 }
 
 // OpenCode loads terminal (TUI) plugins only from the global cli.json `plugins` list.
@@ -163,12 +162,12 @@ export function patchConfigFile(file, { pkgPath, instr }) {
   const original = existed
     ? readFileSync(file, "utf8")
     : '{\n  "$schema": "https://opencode.ai/config.json"\n}\n';
-  const { text, changed } = patchConfigText(original, { pkgPath, instr });
+  const { text, changed, standalone } = patchConfigText(original, { pkgPath, instr });
   if (!existed) {
     writeFileSync(file, text);
-    return { status: "created", changed: true };
+    return { status: "created", changed: true, standalone };
   }
-  if (!changed) return { status: "up-to-date", changed: false };
+  if (!changed) return { status: "up-to-date", changed: false, standalone };
 
   const backup = `${file}.code-beaver-backup`;
   // The caller also makes a backup; this one protects the atomic-ish swap below.
@@ -180,7 +179,7 @@ export function patchConfigFile(file, { pkgPath, instr }) {
     copyFileSync(backup, file);
     throw new Error("written config failed to re-parse; restored backup");
   }
-  return { status: "updated", changed: true };
+  return { status: "updated", changed: true, standalone };
 }
 
 function main(argv = process.argv.slice(2)) {
@@ -196,7 +195,12 @@ function main(argv = process.argv.slice(2)) {
     ...(cliFile ? [[cliFile, () => patchCliConfigFile(path.resolve(cliFile), { pkgPath })]] : []),
   ]) {
     try {
-      console.log(`${patch().status}: ${target}`);
+      const result = patch();
+      console.log(`${result.status}: ${target}`);
+      if (result.standalone)
+        console.log(
+          `note: ${target} keeps standalone storage (daemon: false), so OpenCode findings are not shared with Orca. Remove that option to use the shared daemon.`,
+        );
     } catch (error) {
       // Manual-entry fallback; the installer owns the user-facing message.
       console.error(`code-beaver: could not patch ${target}: ${error.message}`);

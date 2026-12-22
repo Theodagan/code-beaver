@@ -1,6 +1,6 @@
 {
   "name": "@theodagan/code-beaver-orca-linux-arm64",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "code-beaver daemon binary for linux arm64 (used by code-beaver-orca).",
   "license": "MIT",
   "os": [

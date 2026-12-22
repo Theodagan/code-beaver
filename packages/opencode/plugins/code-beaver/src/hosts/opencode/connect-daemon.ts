@@ -9,7 +9,7 @@ export async function connectDaemon<T extends { connect(): Promise<unknown>; clo
   const binary = find(configured)
   if (!binary)
     throw new Error(
-      "Code Beaver shared daemon is required but its binary is unavailable. Configure daemonPath or explicitly use daemon: false for standalone storage.",
+      "Code Beaver shared daemon is required but its binary is unavailable (expected ~/.code-beaver/bin/code-beaver; rerun the installer). Configure daemonPath or explicitly use daemon: false for standalone storage.",
     )
   const daemon = create(binary)
   try {

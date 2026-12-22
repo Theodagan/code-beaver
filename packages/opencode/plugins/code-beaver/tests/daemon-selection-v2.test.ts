@@ -51,3 +51,25 @@ test("a discovered or configured daemon failure never selects fallback storage a
     ),
   ).toBe(client)
 })
+
+test("discovery prefers the shared install location, which honours CODE_BEAVER_HOME", async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import("node:fs")
+  const { tmpdir } = await import("node:os")
+  const path = await import("node:path")
+  const { sharedDaemonPath } = await import("../src/adapters/driven/daemon/daemon-client")
+  expect(sharedDaemonPath({}, "/home/u")).toBe("/home/u/.code-beaver/bin/code-beaver")
+  expect(sharedDaemonPath({ CODE_BEAVER_HOME: "/opt/cb" }, "/home/u")).toBe("/opt/cb/bin/code-beaver")
+  const root = mkdtempSync(path.join(tmpdir(), "cb-shared-"))
+  const saved = process.env.CODE_BEAVER_HOME
+  try {
+    mkdirSync(path.join(root, "bin"))
+    const binary = path.join(root, "bin", "code-beaver")
+    writeFileSync(binary, "#!/bin/sh\n", { mode: 0o755 })
+    process.env.CODE_BEAVER_HOME = root
+    expect(findDaemonBinary()).toBe(binary)
+  } finally {
+    if (saved === undefined) delete process.env.CODE_BEAVER_HOME
+    else process.env.CODE_BEAVER_HOME = saved
+    rmSync(root, { recursive: true, force: true })
+  }
+})

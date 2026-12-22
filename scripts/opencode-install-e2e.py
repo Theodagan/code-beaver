@@ -5,15 +5,18 @@ Packs packages/opencode, runs the real install.sh on an isolated OpenCode home (
 data, state and cache) that starts from a legacy local registration, then checks:
 
   1. the written configuration: opencode.json entry, instruction, cli.json TUI entry, agent links,
-     preserved options, standalone storage, and that a second install changes nothing;
+     preserved options, the shared daemon in $CODE_BEAVER_HOME/bin (no standalone default), and
+     that a second install changes nothing;
   2. effective agent permissions from `opencode debug agents` (private server): Sherlock may
      resolve, private `agents` rules win, review tools reach Markdown agents, excluded primary
      agents keep only the resolution pair, excluded subagents get nothing;
-  3. both plugin halves load in a real terminal (server and TUI), with no plugin failure;
+  3. both plugin halves load in a real terminal (server and TUI), with no plugin failure, and the
+     server connects to the shared daemon (its own isolated socket and data);
   4. optional (CB_E2E_MODEL=provider/model): one live Sherlock turn sees a private instruction.
      It uses your real OpenCode data for provider logins and deletes the session afterwards.
 
-Never touches your own configuration. Run: scripts/opencode-install-e2e.py [--keep]
+Needs a daemon build (target/release or target/debug, or CODE_BEAVER_BIN).
+Never touches your own configuration or daemon. Run: scripts/opencode-install-e2e.py [--keep]
 """
 
 import argparse
@@ -130,6 +133,26 @@ def terminal_logs(env, cwd, seconds=25):
     return re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]|\x1b\][^\x07]*\x07", "", out.decode("utf8", "replace"))
 
 
+def daemon_binary():
+    for candidate in (os.environ.get("CODE_BEAVER_BIN"), ROOT / "target" / "release" / "code-beaver",
+                      ROOT / "target" / "debug" / "code-beaver"):
+        if candidate and Path(candidate).is_file() and os.access(candidate, os.X_OK):
+            return Path(candidate)
+    sys.exit("no daemon build: run cargo build (or set CODE_BEAVER_BIN)")
+
+
+def pack_daemon(binary, assets, version):
+    """The per-platform release tarball the installer downloads, holding package/bin/code-beaver."""
+    system = {"Darwin": "darwin", "Linux": "linux"}[os.uname().sysname]
+    arch = {"arm64": "arm64", "aarch64": "arm64", "x86_64": "x64", "amd64": "x64"}[os.uname().machine]
+    stage = assets / "daemon-stage"
+    (stage / "package" / "bin").mkdir(parents=True)
+    shutil.copy2(binary, stage / "package" / "bin" / "code-beaver")
+    name = assets / f"theodagan-code-beaver-orca-{system}-{arch}-{version}.tgz"
+    subprocess.run(["tar", "-czf", str(name), "-C", str(stage), "package"], check=True)
+    shutil.rmtree(stage)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--keep", action="store_true", help="keep the temporary OpenCode home")
@@ -152,6 +175,7 @@ def main():
         "CODE_BEAVER_HOME": str(cb_home),
         "CODE_BEAVER_ASSET_DIR": str(assets),
         "TMPDIR": str(scratch),
+        "CODE_BEAVER_DEBUG_LOG": str(work / "code-beaver-debug.log"),
         "TERM": "xterm-256color",
     }
     subprocess.run(["git", "init", "-q"], cwd=project, check=True)
@@ -159,6 +183,8 @@ def main():
         print(f"== pack {version}")
         subprocess.run(["npm", "pack", "--silent", "--pack-destination", str(assets)], cwd=PKG, check=True,
                        capture_output=True)
+        source_daemon = daemon_binary()
+        pack_daemon(source_daemon, assets, version)
 
         # A user upgrading from a local checkout registration, with private settings.
         personal = work / "personal.md"
@@ -186,7 +212,10 @@ def main():
         data = jsonc(config / "opencode.json")
         entry = data["plugins"][0]
         check(entry["package"] == pkg_path, "opencode.json entry points at the install")
-        check(entry["options"].get("daemon") is False, "upgraded entry gets standalone storage")
+        check("daemon" not in entry["options"], "upgraded entry keeps the shared-daemon default")
+        daemon = cb_home / "bin" / "code-beaver"
+        check(daemon.is_file() and os.access(daemon, os.X_OK) and daemon.read_bytes() == source_daemon.read_bytes(),
+              "shared daemon installed in $CODE_BEAVER_HOME/bin")
         check(entry["options"]["toolGrantExclude"] == ["lead-x", "helper-x"] and "agents" in entry["options"],
               "existing plugin options are preserved")
         check(f"{pkg_path}/instructions/code-beaver-resolution.md" in data.get("instructions", []),
@@ -232,6 +261,11 @@ def main():
               "TUI half is set up from the install")
         failed = sorted(set(re.findall(r'plugin operation failed[^\n]*?error="([^"]{0,160})', logs)))
         check(not failed, f"no plugin failure {failed}")
+        debug_log = (work / "code-beaver-debug.log").read_text() if (work / "code-beaver-debug.log").exists() else ""
+        check("setup: daemon connected" in debug_log, "the server connects to the shared daemon")
+        # `stop` never starts a daemon: "stopped" proves the plugin started the isolated one.
+        stopped = run([str(daemon), "stop"], env, project).stdout.strip()
+        check(stopped == "stopped", f"the plugin started the shared daemon ({stopped})")
 
         model = os.environ.get("CB_E2E_MODEL")
         if model:
@@ -248,6 +282,9 @@ def main():
                        for s in sessions]
             check(bool(sessions) and all(deleted), f"live test session deleted ({len(sessions)})")
     finally:
+        # Never leave the isolated daemon running, whatever failed.
+        if (cb_home / "bin" / "code-beaver").exists():
+            subprocess.run([str(cb_home / "bin" / "code-beaver"), "stop"], env=env, capture_output=True, timeout=30)
         if args.keep:
             print(f"kept {work}")
         else:

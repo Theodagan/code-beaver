@@ -2,6 +2,7 @@
 // once per plugin instance, around one shared ReviewStore.
 import type { Plugin } from "@opencode/plugin"
 import type { RequestQueue } from "./request-queue.ts"
+import type { PlanChannel } from "../modules/dispatch/api.ts"
 import { createCheckoutStore, type JsonStorage } from "../modules/findings/adapters/driven/checkout-store.adapter.ts"
 import { createCheckoutResolver } from "../modules/findings/adapters/driven/checkout-resolver.adapter.ts"
 import {
@@ -35,7 +36,7 @@ export function composeServer(
   now?: () => number,
   changed?: (sessionID: string) => void | Promise<unknown>,
   queue?: RequestQueue,
-  deliverHidden?: (sessionID: string, text: string) => void,
+  deliverHidden?: PlanChannel["deliverHidden"],
   /** Where checkout documents live: the Code Beaver daemon when reachable, else opencode's storage. */
   storage: Plugin.Context["storage"] | JsonStorage = ctx.storage,
   /** Plugin options from opencode.json that provide defaults for checkout settings. */

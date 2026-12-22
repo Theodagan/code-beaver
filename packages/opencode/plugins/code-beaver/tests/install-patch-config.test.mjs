@@ -64,18 +64,23 @@ test("cli.json file: creates a missing file and backs up an existing one before 
   assert.ok(existsSync(existing))
 })
 
-test("opencode.json: repoints an existing entry and keeps its options (plus the backend default)", () => {
+test("opencode.json: repoints an existing entry and keeps its options", () => {
   const input = JSON.stringify({ plugins: [{ package: "./plugins/code-beaver", options: { toolGrantExclude: ["x"] } }] })
-  const data = read(patchConfigText(input, { pkgPath, instr }).text)
-  assert.deepEqual(data.plugins, [{ package: pkgPath, options: { toolGrantExclude: ["x"], daemon: false } }])
+  const result = patchConfigText(input, { pkgPath, instr })
+  const data = read(result.text)
+  assert.deepEqual(data.plugins, [{ package: pkgPath, options: { toolGrantExclude: ["x"] } }])
   assert.deepEqual(data.instructions, [instr])
+  assert.equal(result.standalone, false)
 })
 
-test("opencode.json: an upgraded entry without a backend choice gets standalone storage; an explicit choice is kept", () => {
-  const upgraded = read(patchConfigText(JSON.stringify({ plugins: ["./x", { package: "./plugins/code-beaver", options: { a: 1 } }] }), { pkgPath, instr }).text)
-  assert.deepEqual(upgraded.plugins[1], { package: pkgPath, options: { a: 1, daemon: false } })
+test("opencode.json: new and string entries use the shared daemon default; an explicit storage choice is kept and reported", () => {
+  assert.deepEqual(read(patchConfigText("{}", { pkgPath, instr }).text).plugins, [pkgPath])
+  assert.deepEqual(read(patchConfigText(JSON.stringify({ plugins: ["./x"] }), { pkgPath, instr }).text).plugins, ["./x", pkgPath])
   const legacyString = read(patchConfigText(JSON.stringify({ plugins: ["./plugins/code-beaver"] }), { pkgPath, instr }).text)
-  assert.deepEqual(legacyString.plugins, [{ package: pkgPath, options: { daemon: false } }])
+  assert.deepEqual(legacyString.plugins, [pkgPath])
+  const standalone = patchConfigText(JSON.stringify({ plugins: [{ package: pkgPath, options: { daemon: false } }] }), { pkgPath, instr })
+  assert.deepEqual(read(standalone.text).plugins, [{ package: pkgPath, options: { daemon: false } }])
+  assert.equal(standalone.standalone, true)
   const shared = read(patchConfigText(JSON.stringify({ plugins: [{ package: pkgPath, options: { daemon: true } }] }), { pkgPath, instr }).text)
   assert.deepEqual(shared.plugins, [{ package: pkgPath, options: { daemon: true } }])
 })

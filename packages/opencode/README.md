@@ -3,9 +3,10 @@
 Captured code reviews and retained findings inside opencode: the sidebar, the review panel,
 chat finding cards, dispatch of fixes to agents, the `code_beaver_*` tools and the Code Beaver
 skills. The plugin server runs reviews, finding operations and native explainers on its own.
-When the [Code Beaver daemon](../../README.md) is selected, opencode, Orca and the CLI share
-one findings pool per checkout and branch. Use `daemon: true` to require sharing, or
-`daemon: false` to select standalone OpenCode storage explicitly.
+By default it uses the [Code Beaver daemon](../../README.md), so opencode, Orca and the CLI share
+one findings pool per checkout and branch. The installer puts the daemon in
+`~/.code-beaver/bin/code-beaver`, the one place both plugins look first. `daemon: false` selects
+standalone OpenCode storage explicitly (findings are then not shared).
 
 ## What is here
 
@@ -28,12 +29,13 @@ One command (recommended — no npm token needed):
 curl -fsSL https://raw.githubusercontent.com/Theodagan/code-beaver/main/install.sh | bash
 ```
 
-It installs the plugin under `~/.code-beaver/opencode` and registers it in both OpenCode files:
-`opencode.json` (the server half and the resolution instruction; an entry that never chose a
-storage backend gets `daemon: false`) and the global terminal config `~/.config/opencode/cli.json`
+It installs the plugin under `~/.code-beaver/opencode` and the shared daemon in
+`~/.code-beaver/bin/code-beaver`, and registers the plugin in both OpenCode files:
+`opencode.json` (the server half and the resolution instruction) and the global terminal config `~/.config/opencode/cli.json`
 (the TUI half: sidebar, panel and chat cards; OpenCode loads terminal plugins only from there).
-An existing Code Beaver entry is repointed in place with its options kept. To update, run the
-installer again. `--agents` also links the bundled `Sherlock`, `debug` and `hound` definitions.
+An existing Code Beaver entry is repointed in place with its options kept; an entry with
+`daemon: false` keeps standalone storage, and the installer says so. To update, run the
+installer again; it stops a running daemon so the next request starts the new one. `--agents` also links the bundled `Sherlock`, `debug` and `hound` definitions.
 
 Or install the package through npm (needs a classic PAT with `read:packages` in `~/.npmrc`):
 
@@ -50,10 +52,7 @@ Then add the plugin to your `opencode.json` (see `opencode.example.json` for the
     "<path-to-node_modules>/@theodagan/code-beaver-opencode/instructions/code-beaver-resolution.md"
   ],
   "plugins": [
-    {
-      "package": "@theodagan/code-beaver-opencode",
-      "options": { "daemon": false }
-    }
+    "@theodagan/code-beaver-opencode"
   ]
 }
 ```
@@ -77,9 +76,11 @@ The public identities are `Sherlock`, `debug`, and `hound`; it refuses to overwr
 
 For local development / from source, use the repo path as the plugin `package` and run `bun install` in `packages/opencode`.
 
-For shared operation with Orca, build/install the `code-beaver` daemon (`cargo build --release`) or use
-the Orca per-OS package, then set `daemon: true` (or `daemonPath`). Standalone OpenCode needs no daemon
-(`daemon: false`).
+The plugin looks for the daemon in `daemonPath` when set, then `~/.code-beaver/bin/code-beaver`
+(`$CODE_BEAVER_HOME/bin` when that is set), then `PATH`, `~/.cargo/bin`, `/opt/homebrew/bin`,
+`/usr/local/bin` and a build of this repository. Without the installer, build it
+(`cargo build --release`) and copy `target/release/code-beaver` to `~/.code-beaver/bin/`.
+Standalone OpenCode needs no daemon (`daemon: false`).
 
 Restart OpenCode after changing the configuration. The daemon connection is selected at startup; when
 connected, all services use the shared checkout store. A connection failure is reported rather than

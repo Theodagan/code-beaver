@@ -21,8 +21,18 @@ function executable(file: string): boolean {
 }
 
 /**
- * The `code-beaver` binary: the `daemonPath` plugin option, then PATH and the usual install
- * folders, then a build of this repository (packages/opencode sits next to the Rust workspace).
+ * The shared daemon location the installer writes and every Code Beaver client looks at first:
+ * `$CODE_BEAVER_HOME/bin/code-beaver`, by default `~/.code-beaver/bin/code-beaver`. One binary,
+ * whichever plugin starts it, so OpenCode and Orca always run the same daemon.
+ */
+export function sharedDaemonPath(env: NodeJS.ProcessEnv = process.env, home = os.homedir()): string {
+  return path.join(env.CODE_BEAVER_HOME || path.join(home, ".code-beaver"), "bin", "code-beaver")
+}
+
+/**
+ * The `code-beaver` binary: the `daemonPath` plugin option, then the shared install location,
+ * then PATH and the usual install folders, then a build of this repository (packages/opencode
+ * sits next to the Rust workspace).
  */
 export function findDaemonBinary(configured?: unknown): string | undefined {
   if (typeof configured === "string" && configured.trim())
@@ -31,6 +41,7 @@ export function findDaemonBinary(configured?: unknown): string | undefined {
   const repo = path.resolve(here, "../../../../../../../..")
   const home = os.homedir()
   return [
+    sharedDaemonPath(),
     ...(process.env.PATH ?? "").split(path.delimiter).map((dir) => (dir ? path.join(dir, "code-beaver") : "")),
     path.join(home, ".cargo", "bin", "code-beaver"),
     "/opt/homebrew/bin/code-beaver",

@@ -24,8 +24,8 @@ The private and public `send-plan-dispatch.ts` implementations were compared dir
 1. Validate confirmation, checkout/reset identity, selected finding versions and open states.
 2. Build the `code-beaver-dispatch/v1` packet from that selection. Recommended fixes use the finding's proposed fix; steering uses the saved user text verbatim.
 3. Switch the existing conversation to the configured planning agent (`planAgent`) and chosen model.
-4. Queue the planning packet through the server's session-scoped context hook. It enters the next model request without becoming a persisted user/synthetic chat message.
-5. Send only a short visible acknowledgement, such as `Dispatching 2 findings to plan.`
+4. Keep the planning packet in the plugin's storage and splice it, through the server's context and compaction hooks, right after its visible dispatch line in every model request of that session. It never becomes a persisted user/synthetic chat message.
+5. Send only a short visible acknowledgement, such as `Dispatching 2 findings to plan (dispatch 3f9a1c).` The reference makes the line unique so each packet follows its own dispatch.
 6. Instruct the agent to create an implementation plan and follow its normal planning/approval workflow. The handoff does not implement changes, dispatch workers or resolve findings.
 
 The outer planning instruction explicitly identifies the task blocks as planning inputs; implementation-oriented wording inside a fix packet does not authorize executing those steps. No Code Beaver-to-Plannotator integration, plan approval provider, additional viewer, or child planning session is introduced.
@@ -34,7 +34,7 @@ The outer planning instruction explicitly identifies the task blocks as planning
 
 “Hidden” means the packet is not posted or persisted as chat content. It remains model input; the agent's eventual answer can discuss the selected findings. This is not a secrecy boundary against model-request diagnostics.
 
-The queued context is one-shot and in memory. It is not a durable packet archive and is not automatically replayed after a restart or compaction. Preserve these existing semantics for this extraction rather than adding a second storage/lifecycle system.
+OpenCode rebuilds each model request from the saved conversation, so a packet added to one request only is gone from Plan's next step and from every later turn (confirmed with a live probe on 2026-12-22: Plan lost the findings after its first tool call or question). The packet is therefore kept per session in the plugin's own storage (the latest 20 per session) and spliced after its dispatch line on every request, including compaction, so the summary keeps it. Reverting or compacting away the line drops its packet.
 
 ### Retrieval tool alternative
 

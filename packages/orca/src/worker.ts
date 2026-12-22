@@ -161,36 +161,47 @@ type State = {
   [key: string]: unknown
 }
 
+/** The shared daemon the installer writes: `$CODE_BEAVER_HOME/bin`, by default `~/.code-beaver/bin`. */
+export function sharedDaemonPath(env: NodeJS.ProcessEnv): string {
+  return path.join(env.CODE_BEAVER_HOME || path.join(env.HOME ?? '', '.code-beaver'), 'bin', 'code-beaver')
+}
+
+/**
+ * Where the daemon may be, in order: the Daemon path setting, the shared location the installer
+ * writes (the OpenCode plugin looks there first too, so both plugins start the same daemon), the
+ * per-OS npm package, the bundled bin, then PATH and the usual install folders.
+ */
+export function daemonCandidates(here: string, env: NodeJS.ProcessEnv, configured?: unknown): string[] {
+  const platformPkg = `code-beaver-orca-${process.platform}-${process.arch}`
+  return [
+    typeof configured === 'string' && configured.trim() ? configured.trim() : '',
+    sharedDaemonPath(env),
+    // npm per-OS optional package (installed next to this plugin)
+    path.join(here, '..', 'node_modules', '@theodagan', platformPkg, 'bin', 'code-beaver'),
+    path.join(here, '..', 'node_modules', platformPkg, 'bin', 'code-beaver'),
+    path.join(here, '..', '..', platformPkg, 'bin', 'code-beaver'),
+    // when this plugin itself is installed as a package
+    path.join(here, '..', '..', '..', '@theodagan', platformPkg, 'bin', 'code-beaver'),
+    path.join(here, '..', '..', '..', platformPkg, 'bin', 'code-beaver'),
+    path.join(here, '..', 'bin', 'code-beaver'),
+    ...(env.PATH ?? '').split(path.delimiter).map((dir) => path.join(dir, 'code-beaver')),
+    path.join(env.HOME ?? '', '.cargo', 'bin', 'code-beaver'),
+    '/opt/homebrew/bin/code-beaver',
+    '/usr/local/bin/code-beaver',
+  ].filter(Boolean)
+}
+
 export default function activate(orca: OrcaWorkerApi): void {
   const here = path.dirname(fileURLToPath(import.meta.url))
   let focused = { workspaceId: '', path: '' }
 
   async function binary(): Promise<string> {
     const configured = await orca.settings.get('daemonPath').catch(() => undefined)
-    const platformPkg = `code-beaver-orca-${process.platform}-${process.arch}`
-    const scopedPlatformPkg = `@theodagan/${platformPkg}`
-    const packaged = [
-      // npm per-OS optional package (installed next to this plugin)
-      path.join(here, '..', 'node_modules', '@theodagan', platformPkg, 'bin', 'code-beaver'),
-      path.join(here, '..', 'node_modules', platformPkg, 'bin', 'code-beaver'),
-      path.join(here, '..', '..', platformPkg, 'bin', 'code-beaver'),
-      // when this plugin itself is installed as a package
-      path.join(here, '..', '..', '..', '@theodagan', platformPkg, 'bin', 'code-beaver'),
-      path.join(here, '..', '..', '..', platformPkg, 'bin', 'code-beaver'),
-    ]
-    const candidates = [
-      typeof configured === 'string' && configured.trim() ? configured.trim() : '',
-      ...packaged,
-      path.join(here, '..', 'bin', 'code-beaver'),
-      ...(process.env.PATH ?? '').split(path.delimiter).map((dir) => path.join(dir, 'code-beaver')),
-      path.join(process.env.HOME ?? '', '.cargo', 'bin', 'code-beaver'),
-      '/opt/homebrew/bin/code-beaver',
-      '/usr/local/bin/code-beaver',
-    ].filter(Boolean)
+    const candidates = daemonCandidates(here, process.env, configured)
     const found = candidates.find(executable)
     if (!found)
       throw new Error(
-        `The code-beaver daemon is not installed (looked for ${scopedPlatformPkg} package, bundled bin, and PATH). Build it (scripts/build-orca.sh) or set its path in Code Beaver settings.`,
+        `The code-beaver daemon is not installed (looked in ${sharedDaemonPath(process.env)}, the @theodagan/code-beaver-orca-${process.platform}-${process.arch} package, the bundled bin, and PATH). Run the Code Beaver installer, build it (scripts/build-orca.sh) or set its path in Code Beaver settings.`,
       )
     return found
   }

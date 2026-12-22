@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "code-beaver",
   "name": "Code Beaver",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Retained code reviews and findings for every agent in Orca: capture, review, triage, dispatch.",
   "license": "MIT",
   "engines": {
@@ -67,7 +67,7 @@
       {
         "key": "daemonPath",
         "title": "Daemon path",
-        "description": "Absolute path of the code-beaver binary. Leave empty to use the one bundled with the plugin or found on PATH.",
+        "description": "Absolute path of the code-beaver binary. Leave empty to use the shared ~/.code-beaver/bin/code-beaver (also used by the OpenCode plugin), then the bundled one or PATH.",
         "type": "string"
       }
     ]

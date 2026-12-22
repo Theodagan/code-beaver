@@ -141,8 +141,8 @@ export function taskTitle(finding: Pick<ReviewFinding, "id" | "title">): string 
 }
 
 /**
- * The content Plan receives for a batch hand-off, delivered invisibly (never a persisted or
- * visible chat message; see `PlanChannel.deliverHidden`). Plan plans; it does not resolve
+ * The content Plan receives for a batch hand-off, delivered invisibly (model input after the
+ * visible dispatch line, never a chat message; see `PlanChannel.deliverHidden`). Plan plans; it does not resolve
  * findings itself, so this carries no `code_beaver_resolve` obligation.
  */
 export function planDispatchPrompt(packet: DispatchPacket): string {

@@ -27,7 +27,11 @@ This package declares optional per-OS dependencies that carry the `code-beaver` 
 - `@theodagan/code-beaver-orca-linux-x64`
 - `@theodagan/code-beaver-orca-linux-arm64`
 
-When the matching platform package is installed, the plugin uses its bundled `bin/code-beaver`. You can also build/place the binary manually (`scripts/build-orca.sh` in the source repo) or set the **Daemon path** setting in Orca.
+The plugin looks for the daemon in the **Daemon path** setting, then the shared location
+`~/.code-beaver/bin/code-beaver` (where the installer puts it, and where the OpenCode plugin looks
+first too, so both use the same daemon), then the matching platform package, its bundled
+`bin/code-beaver` and `PATH`. You can also build the binary (`scripts/build-orca.sh` in the source
+repo).
 
 ## From source (development)
 

@@ -414,14 +414,16 @@ describe("dispatch.send starts one child session per finding on the spot", () =>
 async function seededPlan() {
   const fixture = fakeHost()
   const { store } = await seed(fixture.storage)
-  const hidden: { sessionID: string; text: string }[] = []
+  const hidden: { sessionID: string; id: string; anchor: string; text: string }[] = []
   const service = createDispatchService(
     fixture.host,
     fixture.storage,
     () => 100,
     undefined,
     undefined,
-    (sessionID, text) => hidden.push({ sessionID, text }),
+    (sessionID, handoff) => {
+      hidden.push({ sessionID, ...handoff })
+    },
   )
   return { fixture, store, service, hidden }
 }
@@ -455,7 +457,9 @@ describe("dispatch.sendPlan: Plan runs in the user's own chat, never as a child 
     expect(hidden[0]!.text).toContain(`User steering (verbatim):\n${steering}`)
     expect(hidden[0]!.text).not.toContain("CB-0003")
     expect(hidden[0]!.text).not.toContain("Unselected fix")
-    expect(fixture.prompts.map((prompt) => prompt.text)).toEqual(["Dispatching 2 findings to plan."])
+    expect(fixture.prompts.map((prompt) => prompt.text)).toEqual([`Dispatching 2 findings to plan (dispatch ${record.id.slice(-6)}).`])
+    // The packet follows exactly this dispatch's visible line.
+    expect(hidden[0]).toMatchObject({ id: record.id, anchor: fixture.prompts[0].text })
     expect(fixture.created).toEqual([])
     expect((await store.get(checkout)).findings.every((finding) => finding.state === "open")).toBe(true)
   })
@@ -472,7 +476,7 @@ describe("dispatch.sendPlan: Plan runs in the user's own chat, never as a child 
     expect(fixture.prompts[0].sessionID).toBe("parent")
     expect(fixture.prompts[0].delivery).toBe("steer")
     expect(fixture.prompts[0].text).not.toContain("CB-0001")
-    expect(fixture.prompts[0].text).toContain("Dispatching 1 finding to plan.")
+    expect(fixture.prompts[0].text).toBe(`Dispatching 1 finding to plan (dispatch ${record.id.slice(-6)}).`)
     // The real packet reaches the hidden channel only, never the chat.
     expect(hidden).toHaveLength(1)
     expect(hidden[0]!.sessionID).toBe("parent")

@@ -104,7 +104,6 @@ Merge this into your `opencode.json`, replacing `/absolute/path/to/code-beaver` 
     {
       "package": "/absolute/path/to/code-beaver/packages/opencode/plugins/code-beaver",
       "options": {
-        "daemon": false,
         "reviewerId": "Sherlock",
         "planAgent": "plan"
       }
@@ -123,10 +122,11 @@ the only place OpenCode loads terminal plugins from:
 Keep your other instruction and plugin entries. Restart OpenCode, select Sherlock and ask it to
 review your uncommitted changes, or start a review from the Code Beaver sidebar.
 
-**Sharing with Orca?** Build the daemon below, set `daemon` to `true`, and set `daemonPath` to
-the absolute path of `target/release/code-beaver`. Both hosts must use the same daemon socket
-and data location. Shared mode refuses startup when the daemon is unavailable; it never silently
-creates an independent findings pool. Standalone storage is an explicit choice.
+**The daemon.** Both plugins look for it first in `~/.code-beaver/bin/code-beaver` (the installer
+puts it there), so OpenCode and Orca share one findings pool. From source, build it below and copy
+`target/release/code-beaver` there. Shared mode refuses startup when the daemon is unavailable; it
+never silently creates an independent findings pool. Standalone storage (`daemon: false`) is an
+explicit choice.
 
 [OpenCode installation, options and agent extensions →](packages/opencode/README.md)
 

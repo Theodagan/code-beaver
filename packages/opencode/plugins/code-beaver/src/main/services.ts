@@ -131,7 +131,7 @@ export function wireDispatchService(
   now?: Clock,
   changed?: (sessionID: string) => void | Promise<unknown>,
   enqueue?: Enqueue,
-  deliverHidden?: (sessionID: string, text: string) => void,
+  deliverHidden?: PlanChannel["deliverHidden"],
 ) {
   return createDispatchService(
     {
