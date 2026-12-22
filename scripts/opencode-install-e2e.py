@@ -140,7 +140,8 @@ def main():
     version = json.loads((PKG / "package.json").read_text())["version"]
     work = Path(tempfile.mkdtemp(prefix="cb-install-e2e-"))
     config, cb_home, assets, project = work / "config" / "opencode", work / "cb", work / "assets", work / "project"
-    for d in (config / "agents", assets, project):
+    scratch = work / "tmp"
+    for d in (config / "agents", assets, project, scratch):
         d.mkdir(parents=True)
     env = {
         **os.environ,
@@ -150,6 +151,7 @@ def main():
         "XDG_CACHE_HOME": str(work / "cache"),
         "CODE_BEAVER_HOME": str(cb_home),
         "CODE_BEAVER_ASSET_DIR": str(assets),
+        "TMPDIR": str(scratch),
         "TERM": "xterm-256color",
     }
     subprocess.run(["git", "init", "-q"], cwd=project, check=True)
@@ -201,6 +203,7 @@ def main():
         result = run(install, env, project)
         check(result.returncode == 0 and all((config / p).read_text() == t for p, t in before.items()),
               "a second install changes nothing")
+        check(not any(scratch.iterdir()), "the installer leaves no temporary files")
 
         print("== effective permissions (opencode debug agents, settled private server)")
         agents = settled_agents(env, project)

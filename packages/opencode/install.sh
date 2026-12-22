@@ -50,6 +50,11 @@ if [ ! -t 0 ] && [ -t 1 ] && [ -e /dev/tty ]; then
   exec < /dev/tty
 fi
 
+# One private scratch folder per run, removed however the run ends. (BSD mktemp only randomizes
+# trailing X's, so suffixed templates like name.XXXXXX.tgz are fixed names that collide.)
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/code-beaver-install.XXXXXX")"
+trap 'rm -rf "$WORK"' EXIT
+
 log()  { printf '\033[1;36m==\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m!!\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[1;31mxx\033[0m %s\n' "$*" >&2; exit 1; }
@@ -122,7 +127,7 @@ install_opencode() {
   local dest="$CODE_BEAVER_HOME/opencode"
   mkdir -p "$dest"
 
-  local tgz; tgz="$(mktemp "${TMPDIR:-/tmp}/cb-opencode.XXXXXX.tgz")"
+  local tgz="$WORK/opencode.tgz"
   fetch_asset "theodagan-code-beaver-opencode-${VERSION#v}.tgz" "$tgz"
   tar -xzf "$tgz" -C "$dest" --strip-components=1
   rm -f "$tgz"
@@ -208,12 +213,12 @@ install_orca() {
   local platform="$os-$arch"
 
   local tgz
-  tgz="$(mktemp "${TMPDIR:-/tmp}/cb-orca.XXXXXX.tgz")"
+  tgz="$WORK/orca.tgz"
   fetch_asset "theodagan-code-beaver-orca-${VERSION#v}.tgz" "$tgz"
   tar -xzf "$tgz" -C "$dest" --strip-components=1
   rm -f "$tgz"
 
-  tgz="$(mktemp "${TMPDIR:-/tmp}/cb-orca-bin.XXXXXX.tgz")"
+  tgz="$WORK/orca-bin.tgz"
   fetch_asset "theodagan-code-beaver-orca-$platform-${VERSION#v}.tgz" "$tgz" "package/bin/code-beaver"
   tar -xzf "$tgz" -C "$dest" --strip-components=1
   rm -f "$tgz"
