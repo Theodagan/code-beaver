@@ -4,30 +4,27 @@ Code Beaver plugin for [Orca](https://orca.dev): retained code reviews and findi
 
 ## Install
 
-One command (recommended — no npm token needed):
+From the Code Beaver catalog on GitHub; Orca keeps the plugin current from it:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Theodagan/code-beaver/main/install.sh | bash
+orca plugin catalog add Theodagan/code-beaver
+orca plugin install theodagan.code-beaver
 ```
 
-Or through npm (needs a classic PAT with `read:packages` in `~/.npmrc`):
+Each command reports a permission fingerprint; review what it grants and rerun it with the
+reported `--approve <fingerprint>`. The installer does the same (and installs the shared daemon):
 
 ```sh
-orca plugin install @theodagan/code-beaver-orca --registry=https://npm.pkg.github.com
+curl -fsSL https://raw.githubusercontent.com/Theodagan/code-beaver/main/install.sh | bash -s -- --orca
 ```
 
-Orca will report a permission fingerprint; review the requested capabilities and rerun with the reported `--approve <fingerprint>`.
+The plugin keeps the shared daemon `~/.code-beaver/bin/code-beaver` at least at its own release,
+downloading it from the matching GitHub release when it is missing or older.
 
-## Daemon binary (per-OS packages)
+## Daemon binary
 
-This package declares optional per-OS dependencies that carry the `code-beaver` daemon binary:
-
-- `@theodagan/code-beaver-orca-darwin-arm64`
-- `@theodagan/code-beaver-orca-darwin-x64`
-- `@theodagan/code-beaver-orca-linux-x64`
-- `@theodagan/code-beaver-orca-linux-arm64`
-
-The plugin looks for the daemon in the **Daemon path** setting, then the shared location
+The per-OS release packages (`@theodagan/code-beaver-orca-<os>-<arch>`) carry the `code-beaver`
+daemon binary. The plugin looks for the daemon in the **Daemon path** setting, then the shared location
 `~/.code-beaver/bin/code-beaver` (where the installer puts it, and where the OpenCode plugin looks
 first too, so both use the same daemon), then the matching platform package, its bundled
 `bin/code-beaver` and `PATH`. You can also build the binary (`scripts/build-orca.sh` in the source

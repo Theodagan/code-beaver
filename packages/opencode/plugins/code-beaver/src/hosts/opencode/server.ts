@@ -1,6 +1,6 @@
 import { Plugin } from "@opencode/plugin"
 import path from "node:path"
-import { appendFileSync } from "node:fs"
+import { appendFileSync, readFileSync } from "node:fs"
 import { randomUUID } from "node:crypto"
 import { codeBeaverV2Rpc } from "../../../contract/code-beaver.mjs"
 import { composeServer } from "../../main/server.ts"
@@ -10,17 +10,25 @@ import { registerReviewTools } from "./register-tools.ts"
 import { registerRpcHandlers } from "./rpc-handlers.ts"
 import {
   DaemonClient,
+  ensureSharedDaemon,
   findDaemonBinary,
+  sharedDaemonPath,
   createDaemonStorage,
   createCheckoutStore,
   createCompanion,
   createChatSession,
   type CompanionSession,
 } from "../../main/daemon.ts"
-import { addBundledSkills } from "./bundled.ts"
+import { addBundledSkills, PACKAGE_ROOT, PACKAGE_VERSION } from "./bundled.ts"
+import { bundledAgents } from "./bundled-agents.ts"
 import { createPlanHandoffs } from "./plan-handoffs.ts"
 import { parseAgentOverrides, registerAgentPermissions, type AgentOverrides } from "./agent-permissions.ts"
-import { applyAgentInstructions, loadAgentInstructions, type AgentInstructionFiles } from "./agent-instructions"
+import {
+  applyAgentInstructions,
+  applySharedInstruction,
+  loadAgentInstructions,
+  type AgentInstructionFiles,
+} from "./agent-instructions"
 import type { CheckoutSettings } from "../../contracts/review.ts"
 import { withSettingsDefaults } from "../../main/effective-store"
 import { connectDaemon } from "./connect-daemon"
@@ -84,7 +92,14 @@ export function createCodeBeaverV2Server() {
       const instructions = await loadAgentInstructions(instructionFiles(ctx.options, overrides), ctx.location.directory)
       // Resolve the backend before registering hooks. A failed shared-daemon startup
       // must not register a half-initialized plugin or create a separate findings pool.
-      const daemon = await connectDaemon(ctx.options ?? {}, findDaemonBinary, (binary) => new DaemonClient(binary))
+      // Keep the shared daemon at least at this release (an npm install carries no binary); a
+      // configured daemon path or standalone storage means the person manages it.
+      const options = ctx.options ?? {}
+      if (options.daemon !== false && !options.daemonPath && typeof options.daemon !== "string") {
+        const { quiet, message } = await ensureSharedDaemon({ version: PACKAGE_VERSION, target: sharedDaemonPath() })
+        if (!quiet || process.env.CODE_BEAVER_DEBUG_LOG) debugLog(`setup: ${message}`)
+      }
+      const daemon = await connectDaemon(options, findDaemonBinary, (binary) => new DaemonClient(binary))
       const queue = createRequestQueue()
       let emitChanged = async (_sessionID: string): Promise<unknown> => undefined
       const changed = (sessionID: string) => emitChanged(sessionID).catch(() => undefined)
@@ -261,10 +276,15 @@ export function createCodeBeaverV2Server() {
       const exclude = Array.isArray(ctx.options?.toolGrantExclude)
         ? ctx.options.toolGrantExclude.filter((id): id is string => typeof id === "string")
         : []
-      const agentRules = await registerAgentPermissions(ctx as never, { exclude, overrides }, (error) =>
+      // Sherlock, debug and hound come from this package, so they follow the plugin's version.
+      const agentRules = await registerAgentPermissions(ctx as never, { exclude, overrides, bundled: bundledAgents() }, (error) =>
         debugLog(`agent permissions: ${error.message}`),
       )
-      const privateContext = await ctx.session.hook("context", (event) => applyAgentInstructions(event, instructions))
+      const resolution = readFileSync(path.join(PACKAGE_ROOT, "instructions", "code-beaver-resolution.md"), "utf8")
+      const privateContext = await ctx.session.hook("context", (event) => {
+        applySharedInstruction(event, resolution)
+        applyAgentInstructions(event, instructions)
+      })
 
       const abort = new AbortController()
       const events = (async () => {

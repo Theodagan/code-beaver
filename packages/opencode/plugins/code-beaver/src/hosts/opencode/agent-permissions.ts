@@ -1,6 +1,7 @@
 import { readdirSync } from "node:fs"
 import path from "node:path"
 import { PACKAGE_ROOT } from "./bundled.ts"
+import { applyBundledAgents, bundledAgentNeedsEdit, type BundledAgent } from "./bundled-agents.ts"
 
 // Native files own these agents' complete boundaries, including private JSON overrides.
 // Never append automatic grants after their user-supplied permission rules.
@@ -11,7 +12,7 @@ const bundledAgents = new Set(
 )
 
 type Rule = { action: string; resource: string; effect: "allow" | "deny" | "ask" }
-type Agent = { id: unknown; permissions: Rule[]; mode?: unknown; hidden?: unknown }
+type Agent = { id: unknown; permissions: Rule[]; mode?: unknown; hidden?: unknown; system?: unknown }
 type Editor = {
   list(): readonly Agent[]
   update(id: string, update: (agent: Agent) => void): void
@@ -119,23 +120,38 @@ export function applyAgentOverrides(editor: Editor, overrides: AgentOverrides) {
   }
 }
 
-/** Every Code Beaver agent edit, idempotent: applying it to its own output changes nothing. */
+export type AgentEditOptions = { exclude?: readonly string[]; overrides?: AgentOverrides; bundled?: readonly BundledAgent[] }
+
+/**
+ * Every Code Beaver agent edit, idempotent: applying it to its own output changes nothing. The
+ * bundled agents first, then review-tool grants, then private overrides, so overrides stay last.
+ */
 export function applyAgentPermissions(
   editor: Editor,
-  { exclude = [], overrides = {} }: { exclude?: readonly string[]; overrides?: AgentOverrides } = {},
+  { exclude = [], overrides = {}, bundled = [] }: AgentEditOptions = {},
 ) {
+  applyBundledAgents(editor as never, bundled, overrides)
   applyReviewToolPermissions(editor, exclude)
   applyAgentOverrides(editor, overrides)
 }
 
-/** True when applying the edit to a listed agent would still change its permissions. */
-export function agentNeedsEdit(
-  agent: Agent,
-  options: { exclude?: readonly string[]; overrides?: AgentOverrides },
-) {
+/** True when applying the grants and overrides to a listed agent would still change its permissions. */
+export function agentNeedsEdit(agent: Agent, { bundled: _bundled, ...options }: AgentEditOptions) {
   const draft: Agent = { ...agent, permissions: agent.permissions.map((rule) => ({ ...rule })) }
   applyAgentPermissions({ list: () => [draft], update: (_id, update) => update(draft) }, options)
   return draft.permissions.length !== agent.permissions.length
+}
+
+/** True when the edit is not in effect on these listed agents (a bundled agent missing or stale included). */
+export function agentsNeedEdit(agents: readonly Agent[], options: AgentEditOptions) {
+  const missing = (options.bundled ?? []).some((def) =>
+    bundledAgentNeedsEdit(
+      agents.find((agent) => String(agent.id) === def.id) as never,
+      def,
+      options.overrides?.[def.id]?.permissions ?? [],
+    ),
+  )
+  return missing || agents.some((agent) => Array.isArray(agent.permissions) && agentNeedsEdit(agent, options))
 }
 
 type Registration = { dispose(): unknown }
@@ -154,7 +170,7 @@ type AgentHost = {
  */
 export async function registerAgentPermissions(
   ctx: AgentHost,
-  options: { exclude?: readonly string[]; overrides?: AgentOverrides },
+  options: AgentEditOptions,
   onError: (error: Error) => void = () => {},
 ) {
   const edit = (editor: Editor) => applyAgentPermissions(editor, options)
@@ -164,7 +180,7 @@ export async function registerAgentPermissions(
   const reconcile = async () => {
     const listed = (await ctx.agent.list()) as Agent[] | { data?: Agent[] }
     const agents = Array.isArray(listed) ? listed : (listed?.data ?? [])
-    if (disposed || !agents.some((agent) => Array.isArray(agent.permissions) && agentNeedsEdit(agent, options))) return
+    if (disposed || !agentsNeedEdit(agents, options)) return
     const next = await ctx.agent.transform(edit)
     const previous = registration
     registration = next

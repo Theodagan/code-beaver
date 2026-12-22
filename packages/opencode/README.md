@@ -31,20 +31,31 @@ curl -fsSL https://raw.githubusercontent.com/Theodagan/code-beaver/main/install.
 
 It installs the plugin under `~/.code-beaver/opencode` and the shared daemon in
 `~/.code-beaver/bin/code-beaver`, and registers the plugin in both OpenCode files:
-`opencode.json` (the server half and the resolution instruction) and the global terminal config `~/.config/opencode/cli.json`
+`opencode.json` (the server half) and the global terminal config `~/.config/opencode/cli.json`
 (the TUI half: sidebar, panel and chat cards; OpenCode loads terminal plugins only from there).
 An existing Code Beaver entry is repointed in place with its options kept; an entry with
 `daemon: false` keeps standalone storage, and the installer says so. To update, run the
-installer again; it stops a running daemon so the next request starts the new one. `--agents` also links the bundled `Sherlock`, `debug` and `hound` definitions.
+installer again; it stops a running daemon so the next request starts the new one.
 
-Or install the package through npm (needs a classic PAT with `read:packages` in `~/.npmrc`):
+**Following releases automatically.** `install.sh --opencode --opencode-source npm` registers
+`@theodagan/code-beaver-opencode@latest` instead; OpenCode fetches new releases itself. GitHub
+Packages needs a classic token with `read:packages` in `~/.npmrc`:
 
-```sh
-npm install -g @theodagan/code-beaver-opencode --registry=https://npm.pkg.github.com
-# or: bun add -g @theodagan/code-beaver-opencode --registry=https://npm.pkg.github.com
+```
+@theodagan:registry=https://npm.pkg.github.com
+//npm.pkg.github.com/:_authToken=<token>
 ```
 
-Then add the plugin to your `opencode.json` (see `opencode.example.json` for the full options shape):
+**What the plugin brings itself**, whatever the source:
+- the `Sherlock`, `debug` and `hound` agents (an agent file of your own with the same name and no
+  `Bundled identity` line wins; links made by earlier installers are removed and replaced);
+- the finding-resolution instruction, added to every request (earlier installers listed it under
+  `instructions`; the installer removes that entry);
+- the shared daemon at least at its own release: when `~/.code-beaver/bin/code-beaver` is missing
+  or older it downloads the matching release and stops the older daemon (never downgrades; skipped
+  when `daemonPath` is set or `daemon: false`).
+
+Or register the package by hand (see `opencode.example.json` for the full options shape):
 
 ```json
 {

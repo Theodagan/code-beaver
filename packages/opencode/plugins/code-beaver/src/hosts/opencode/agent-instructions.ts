@@ -30,3 +30,13 @@ export function applyAgentInstructions(
   const text = instructions[context.agent]
   if (text) context.system.push({ text })
 }
+
+/**
+ * The plugin's own instruction for every agent (finding resolution), added once per request. Skipped
+ * when the request already carries it, e.g. from an `instructions` entry an earlier installer wrote.
+ */
+export function applySharedInstruction(context: { system: { text: string }[] }, text: string) {
+  const heading = text.split("\n", 1)[0]!.trim()
+  if (!text.trim() || context.system.some((part) => part.text.includes(heading))) return
+  context.system.push({ text })
+}

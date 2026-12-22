@@ -9,6 +9,9 @@ import { parse as parseYaml } from "yaml"
 /** packages/opencode, whatever the plugin's install location. */
 export const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../..")
 
+/** This package's release version: the daemon and agent definitions it ships belong to it. */
+export const PACKAGE_VERSION: string = JSON.parse(readFileSync(path.join(PACKAGE_ROOT, "package.json"), "utf8")).version
+
 export interface BundledSkill {
   id: string
   name: string

@@ -64,11 +64,19 @@ One command (interactive; pick OpenCode, Orca, or both — no npm token needed):
 curl -fsSL https://raw.githubusercontent.com/Theodagan/code-beaver/main/install.sh | bash
 ```
 
-It downloads the release tarballs, installs what it detects under `~/.code-beaver/`, registers the
-OpenCode plugin in `opencode.json` (server) and the global `cli.json` (TUI), each with a backup next
-to it and JSONC comments/trailing commas preserved, and can register the Orca plugin. Run it again
-to update. Non-interactive flags are available:
-`install.sh --opencode | --orca | --both [--agents|--no-agents] [--version vX.Y.Z]`.
+It installs the shared daemon in `~/.code-beaver/bin`, registers the OpenCode plugin in
+`opencode.json` (server) and the global `cli.json` (TUI), each with a backup next to it and JSONC
+comments/trailing commas preserved, and installs the Orca plugin from the Code Beaver catalog.
+Non-interactive flags are available:
+`install.sh --opencode | --orca | --both [--opencode-source release|npm] [--orca-source catalog|folder] [--approve-orca] [--version vX.Y.Z]`.
+
+**Staying current.** The Orca plugin comes from the catalog in this repository
+(`orca plugin catalog add Theodagan/code-beaver`, then `orca plugin install theodagan.code-beaver`),
+so Orca updates it itself. The OpenCode plugin follows releases on its own with
+`--opencode-source npm` (`@theodagan/code-beaver-opencode@latest`; needs a GitHub token with
+`read:packages` in `~/.npmrc`); the default, tokenless release install updates when you rerun the
+installer. Either plugin keeps the shared daemon at least at its own release, downloading it from
+the release when needed, and registers the Sherlock, debug and hound agents itself.
 
 Install from source instead by cloning the repository, then choose your host:
 
@@ -86,20 +94,16 @@ inside the plugin server, without a daemon.
 ```sh
 cd packages/opencode
 bun install
-bun run agents:install --dry-run
-bun run agents:install
 ```
 
-The installer adds native `Sherlock`, `debug` and `hound` definitions. It refuses to overwrite
-existing agents; retain personal originals under `legacy-*` names before installing replacements.
+The plugin registers the `Sherlock`, `debug` and `hound` agents itself, from this package. An agent
+file of your own with the same name wins (one without the `Bundled identity` line); keep personal
+originals under other names, such as `legacy-Sherlock`.
 
 Merge this into your `opencode.json`, replacing `/absolute/path/to/code-beaver` with your checkout:
 
 ```json
 {
-  "instructions": [
-    "/absolute/path/to/code-beaver/packages/opencode/instructions/code-beaver-resolution.md"
-  ],
   "plugins": [
     {
       "package": "/absolute/path/to/code-beaver/packages/opencode/plugins/code-beaver",
@@ -119,12 +123,13 @@ the only place OpenCode loads terminal plugins from:
 { "plugins": ["/absolute/path/to/code-beaver/packages/opencode/plugins/code-beaver"] }
 ```
 
-Keep your other instruction and plugin entries. Restart OpenCode, select Sherlock and ask it to
+Keep your other plugin entries. Restart OpenCode, select Sherlock and ask it to
 review your uncommitted changes, or start a review from the Code Beaver sidebar.
 
 **The daemon.** Both plugins look for it first in `~/.code-beaver/bin/code-beaver` (the installer
-puts it there), so OpenCode and Orca share one findings pool. From source, build it below and copy
-`target/release/code-beaver` there. Shared mode refuses startup when the daemon is unavailable; it
+puts it there, and each plugin keeps it at least at its own release), so OpenCode and Orca share one
+findings pool. From source, build it below and set the `daemonPath` option to
+`target/release/code-beaver` (a configured path is never replaced). Shared mode refuses startup when the daemon is unavailable; it
 never silently creates an independent findings pool. Standalone storage (`daemon: false`) is an
 explicit choice.
 
@@ -145,7 +150,8 @@ with the reported `--approve <fingerprint>` argument. Then open the **Code Beave
 
 Start a review, choose its scope and reviewer, and inspect the resulting findings in the panel.
 The plugin follows your workspace, shows open findings in the status bar and launches agents
-for the work you dispatch. Its bundled daemon is built by `scripts/build-orca.sh`.
+for the work you dispatch. `scripts/build-orca.sh` builds the daemon into `packages/orca/bin`; set it
+as the plugin's **Daemon path** setting to use that build.
 
 ### CLI and other agents
 

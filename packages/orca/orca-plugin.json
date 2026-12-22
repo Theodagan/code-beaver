@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "code-beaver",
   "name": "Code Beaver",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "Retained code reviews and findings for every agent in Orca: capture, review, triage, dispatch.",
   "license": "MIT",
   "engines": {

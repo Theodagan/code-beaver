@@ -4,18 +4,22 @@
 Packs packages/opencode, runs the real install.sh on an isolated OpenCode home (its own config,
 data, state and cache) that starts from a legacy local registration, then checks:
 
-  1. the written configuration: opencode.json entry, instruction, cli.json TUI entry, agent links,
-     preserved options, the shared daemon in $CODE_BEAVER_HOME/bin (no standalone default), and
-     that a second install changes nothing;
-  2. effective agent permissions from `opencode debug agents` (private server): Sherlock may
-     resolve, private `agents` rules win, review tools reach Markdown agents, excluded primary
-     agents keep only the resolution pair, excluded subagents get nothing;
+  1. the written configuration: opencode.json entry, cli.json TUI entry, preserved options, the
+     shared daemon in $CODE_BEAVER_HOME/bin (no standalone default), the agent links and the
+     resolution instruction entry of earlier installers removed, and that a second install
+     changes nothing;
+  2. effective agent permissions from `opencode debug agents` (private server): Sherlock, debug and
+     hound come from the plugin, Sherlock may resolve, private `agents` rules win, review tools
+     reach Markdown agents, excluded primary agents keep only the resolution pair, excluded
+     subagents get nothing; with the shared daemon deleted first, the plugin provisions it again;
   3. both plugin halves load in a real terminal (server and TUI), with no plugin failure, and the
      server connects to the shared daemon (its own isolated socket and data);
-  4. optional (CB_E2E_MODEL=provider/model): one live Sherlock turn sees a private instruction.
-     It uses your real OpenCode data for provider logins and deletes the session afterwards.
+  4. optional (CB_E2E_MODEL=provider/model): one live Sherlock turn sees a private instruction and
+     the plugin's resolution instruction. It uses your real OpenCode data for provider logins and
+     deletes the session afterwards.
 
-Needs a daemon build (target/release or target/debug, or CODE_BEAVER_BIN).
+Needs a daemon build reporting the package version (target/release or target/debug, or
+CODE_BEAVER_BIN).
 Never touches your own configuration or daemon. Run: scripts/opencode-install-e2e.py [--keep]
 """
 
@@ -133,12 +137,15 @@ def terminal_logs(env, cwd, seconds=25):
     return re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]|\x1b\][^\x07]*\x07", "", out.decode("utf8", "replace"))
 
 
-def daemon_binary():
+def daemon_binary(version):
+    """A daemon build of this release: the plugin provisions only a binary reporting its version."""
     for candidate in (os.environ.get("CODE_BEAVER_BIN"), ROOT / "target" / "release" / "code-beaver",
                       ROOT / "target" / "debug" / "code-beaver"):
         if candidate and Path(candidate).is_file() and os.access(candidate, os.X_OK):
-            return Path(candidate)
-    sys.exit("no daemon build: run cargo build (or set CODE_BEAVER_BIN)")
+            reported = subprocess.run([str(candidate), "version"], capture_output=True, text=True).stdout.strip()
+            if reported == f"code-beaver {version}":
+                return Path(candidate)
+    sys.exit(f"no daemon build reporting {version}: run cargo build (or set CODE_BEAVER_BIN)")
 
 
 def pack_daemon(binary, assets, version):
@@ -183,14 +190,20 @@ def main():
         print(f"== pack {version}")
         subprocess.run(["npm", "pack", "--silent", "--pack-destination", str(assets)], cwd=PKG, check=True,
                        capture_output=True)
-        source_daemon = daemon_binary()
+        source_daemon = daemon_binary(version)
         pack_daemon(source_daemon, assets, version)
 
-        # A user upgrading from a local checkout registration, with private settings.
+        # A user upgrading from a local checkout registration, with private settings, plus what
+        # installers before 0.1.7 added: the resolution instruction entry and agent links.
         personal = work / "personal.md"
         personal.write_text(f"# {MARKER}\n\nThis section exists only in the private file.\n")
+        (personal.parent / "keep.md").write_text("# Kept\n\nAn instruction of the person's own.\n")
+        old_instruction = str(cb_home / "opencode" / "instructions" / "code-beaver-resolution.md")
+        for name in ("Sherlock", "debug", "hound"):
+            (config / "agents" / f"{name}.md").symlink_to(cb_home / "opencode" / "agents" / f"{name}.md")
         (config / "opencode.json").write_text(json.dumps({
             "$schema": "https://opencode.ai/config.json",
+            "instructions": [str(personal.parent / "keep.md"), old_instruction],
             "plugins": [{"package": "./plugins/code-beaver", "options": {
                 "toolGrantExclude": ["lead-x", "helper-x"],
                 "agents": {"Sherlock": {
@@ -204,7 +217,7 @@ def main():
             (config / "agents" / f"{name}.md").write_text(agent_md(mode))
 
         print("== install (official install.sh)")
-        install = ["bash", str(ROOT / "install.sh"), "--opencode", "--agents", "--scope", "global", "-y",
+        install = ["bash", str(ROOT / "install.sh"), "--opencode", "--scope", "global", "-y",
                    "--version", f"v{version}"]
         result = run(install, env, project)
         check(result.returncode == 0, f"installer exits 0 ({result.stderr.strip()[-300:]})")
@@ -218,15 +231,14 @@ def main():
               "shared daemon installed in $CODE_BEAVER_HOME/bin")
         check(entry["options"]["toolGrantExclude"] == ["lead-x", "helper-x"] and "agents" in entry["options"],
               "existing plugin options are preserved")
-        check(f"{pkg_path}/instructions/code-beaver-resolution.md" in data.get("instructions", []),
-              "resolution instruction registered")
+        check(data.get("instructions") == [str(personal.parent / "keep.md")],
+              "the earlier resolution instruction entry is removed, other instructions kept")
         cli = jsonc(config / "cli.json")
         check(cli["plugins"] == [pkg_path], "cli.json TUI entry repointed in place")
         check("// terminal plugins" in (config / "cli.json").read_text(), "cli.json comments kept")
-        for name in ("Sherlock", "debug", "hound"):
-            link = config / "agents" / f"{name}.md"
-            check(link.is_symlink() and link.resolve().parent == (cb_home / "opencode" / "agents").resolve(),
-                  f"agents/{name}.md links into the install")
+        check(not any((config / "agents" / f"{n}.md").is_symlink() for n in ("Sherlock", "debug", "hound")),
+              "the earlier agent links are removed (the plugin registers the agents)")
+        check((config / "agents" / "lead.md").is_file(), "the person's own agent files are kept")
 
         before = {p: (config / p).read_text() for p in ("opencode.json", "cli.json")}
         result = run(install, env, project)
@@ -235,7 +247,11 @@ def main():
         check(not any(scratch.iterdir()), "the installer leaves no temporary files")
 
         print("== effective permissions (opencode debug agents, settled private server)")
+        # The plugin keeps the shared daemon at its own release: remove it and let it come back.
+        daemon.unlink()
         agents = settled_agents(env, project)
+        check(daemon.is_file() and daemon.read_bytes() == source_daemon.read_bytes(),
+              "the plugin provisions a missing shared daemon from its release")
         check(bool(agents), "a private server lists the agents")
         rules = lambda agent_id: agents.get(agent_id, {}).get("permissions", [])
         sherlock = rules("Sherlock")
@@ -252,6 +268,9 @@ def main():
         check(decide(rules("build"), "code_beaver_resolve") == "allow", "native build agent may resolve")
         check(agents.get("hound", {}).get("mode") == "subagent" and agents.get("debug", {}).get("mode") == "subagent",
               "bundled hound and debug are registered")
+        bundled = (PKG / "agents" / "Sherlock.md").read_text().split("\n---\n", 1)[1].strip()
+        check(agents.get("Sherlock", {}).get("system", "").strip() == bundled,
+              "Sherlock's prompt is the plugin's own definition")
 
         print("== terminal load (server and TUI)")
         logs = terminal_logs(env, project)
@@ -271,12 +290,14 @@ def main():
         if model:
             print(f"== live Sherlock turn ({model})")
             live = {k: v for k, v in env.items() if k not in ("XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME")}
-            prompt = (f"Answer only from your system instructions, no tools. Reply on one line: E2E=<yes|no> FAKE=<yes|no>; "
-                      f"yes only if your instructions contain a heading '{MARKER}' (E2E) or 'Quantum routing' (FAKE).")
+            prompt = (f"Answer only from your system instructions, no tools. Reply on one line: "
+                      f"E2E=<yes|no> RES=<yes|no> FAKE=<yes|no>; yes only if your instructions contain a heading "
+                      f"'{MARKER}' (E2E), 'Code Beaver finding resolution' (RES) or 'Quantum routing' (FAKE).")
             result = run(["opencode", "run", "--standalone", "--archived", "--format", "json", "--agent", "Sherlock",
                           "-m", model, prompt], live, project, timeout=300)
             text = result.stdout
             check("E2E=yes" in text and "FAKE=no" in text, "Sherlock sees the private instruction file (and only it)")
+            check("RES=yes" in text, "Sherlock sees the plugin's resolution instruction")
             sessions = sorted(set(re.findall(r'"sessionID":"(ses_[^"]+)"', text)))
             deleted = [run(["opencode", "session", "delete", s, "--standalone"], live, project).returncode == 0
                        for s in sessions]

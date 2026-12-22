@@ -7,9 +7,10 @@ import type { Navigate } from './protocol.ts'
 import { execFile } from 'node:child_process'
 import { constants, accessSync, statSync } from 'node:fs'
 import { createConnection, type Socket } from 'node:net'
-import { realpathSync } from 'node:fs'
+import { readFileSync, realpathSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { ensureSharedDaemon } from './daemon-provision.ts'
 
 /** Agent CLIs Orca can launch (host API `agent.launch`). The default reviewer is listed first. */
 const AGENTS = ['claude', 'codex', 'opencode', 'gemini', 'cursor', 'copilot', 'droid', 'qwen-code', 'kiro', 'grok', 'pi']
@@ -195,8 +196,19 @@ export default function activate(orca: OrcaWorkerApi): void {
   const here = path.dirname(fileURLToPath(import.meta.url))
   let focused = { workspaceId: '', path: '' }
 
+  // Once per worker: bring the shared daemon up to this plugin's release (a catalog or folder
+  // install carries no binary). A Daemon path setting means the person manages the daemon.
+  let provisioned: Promise<void> | null = null
+  const provision = () =>
+    (provisioned ??= (async () => {
+      const version = JSON.parse(readFileSync(path.join(here, '..', 'orca-plugin.json'), 'utf8')).version as string
+      const { quiet, message } = await ensureSharedDaemon({ version, target: sharedDaemonPath(process.env) })
+      if (!quiet) orca.log(message)
+    })().catch((error) => orca.log(`shared daemon provisioning failed: ${(error as Error).message}`)))
+
   async function binary(): Promise<string> {
     const configured = await orca.settings.get('daemonPath').catch(() => undefined)
+    if (!(typeof configured === 'string' && configured.trim())) await provision()
     const candidates = daemonCandidates(here, process.env, configured)
     const found = candidates.find(executable)
     if (!found)

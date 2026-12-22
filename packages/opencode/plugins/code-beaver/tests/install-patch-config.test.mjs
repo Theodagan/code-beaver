@@ -12,6 +12,7 @@ import {
 
 const pkgPath = "/home/me/.code-beaver/opencode"
 const instr = `${pkgPath}/instructions/code-beaver-resolution.md`
+const npmSpec = "@theodagan/code-beaver-opencode@latest"
 const read = (text) => parse(text, [], { allowTrailingComma: true })
 
 test("cli.json: creates the plugins list with the install path", () => {
@@ -66,29 +67,53 @@ test("cli.json file: creates a missing file and backs up an existing one before 
 
 test("opencode.json: repoints an existing entry and keeps its options", () => {
   const input = JSON.stringify({ plugins: [{ package: "./plugins/code-beaver", options: { toolGrantExclude: ["x"] } }] })
-  const result = patchConfigText(input, { pkgPath, instr })
+  const result = patchConfigText(input, { pkgPath })
   const data = read(result.text)
   assert.deepEqual(data.plugins, [{ package: pkgPath, options: { toolGrantExclude: ["x"] } }])
-  assert.deepEqual(data.instructions, [instr])
+  assert.equal(data.instructions, undefined)
   assert.equal(result.standalone, false)
 })
 
 test("opencode.json: new and string entries use the shared daemon default; an explicit storage choice is kept and reported", () => {
-  assert.deepEqual(read(patchConfigText("{}", { pkgPath, instr }).text).plugins, [pkgPath])
-  assert.deepEqual(read(patchConfigText(JSON.stringify({ plugins: ["./x"] }), { pkgPath, instr }).text).plugins, ["./x", pkgPath])
-  const legacyString = read(patchConfigText(JSON.stringify({ plugins: ["./plugins/code-beaver"] }), { pkgPath, instr }).text)
+  assert.deepEqual(read(patchConfigText("{}", { pkgPath }).text).plugins, [pkgPath])
+  assert.deepEqual(read(patchConfigText(JSON.stringify({ plugins: ["./x"] }), { pkgPath }).text).plugins, ["./x", pkgPath])
+  const legacyString = read(patchConfigText(JSON.stringify({ plugins: ["./plugins/code-beaver"] }), { pkgPath }).text)
   assert.deepEqual(legacyString.plugins, [pkgPath])
-  const standalone = patchConfigText(JSON.stringify({ plugins: [{ package: pkgPath, options: { daemon: false } }] }), { pkgPath, instr })
+  const standalone = patchConfigText(JSON.stringify({ plugins: [{ package: pkgPath, options: { daemon: false } }] }), { pkgPath })
   assert.deepEqual(read(standalone.text).plugins, [{ package: pkgPath, options: { daemon: false } }])
   assert.equal(standalone.standalone, true)
-  const shared = read(patchConfigText(JSON.stringify({ plugins: [{ package: pkgPath, options: { daemon: true } }] }), { pkgPath, instr }).text)
+  const shared = read(patchConfigText(JSON.stringify({ plugins: [{ package: pkgPath, options: { daemon: true } }] }), { pkgPath }).text)
   assert.deepEqual(shared.plugins, [{ package: pkgPath, options: { daemon: true } }])
 })
 
 test("re-running against an install folder without 'code-beaver' in its path updates in place", () => {
   const custom = "/opt/tools/cb/opencode"
-  const once = patchConfigText(JSON.stringify({ plugins: [{ package: custom, options: { a: 1, daemon: false } }] }), { pkgPath: custom, instr })
+  const once = patchConfigText(JSON.stringify({ plugins: [{ package: custom, options: { a: 1, daemon: false } }] }), { pkgPath: custom })
   assert.deepEqual(read(once.text).plugins, [{ package: custom, options: { a: 1, daemon: false } }])
   const cli = patchCliConfigText(JSON.stringify({ plugins: [custom] }), { pkgPath: custom })
   assert.equal(cli.changed, false)
+})
+
+test("opencode.json: removes the resolution instruction earlier installers added, keeping the rest and comments", () => {
+  const input = `{
+  // mine
+  "instructions": ["~/notes/a.md", "${instr}", "./b.md"],
+  "plugins": ["${pkgPath}"]
+}
+`
+  const result = patchConfigText(input, { pkgPath })
+  assert.equal(result.changed, true)
+  assert.match(result.text, /\/\/ mine/)
+  assert.deepEqual(read(result.text).instructions, ["~/notes/a.md", "./b.md"])
+  assert.equal(patchConfigText(result.text, { pkgPath }).changed, false)
+})
+
+test("switching to the npm package repoints the release entry in both files, whatever its folder", () => {
+  const custom = "/opt/tools/cb/opencode"
+  const config = JSON.stringify({ plugins: ["./x", { package: custom, options: { findingRetentionDays: 30 } }] })
+  const once = patchConfigText(config, { pkgPath: npmSpec, previous: custom })
+  assert.deepEqual(read(once.text).plugins, ["./x", { package: npmSpec, options: { findingRetentionDays: 30 } }])
+  assert.equal(patchConfigText(once.text, { pkgPath: npmSpec, previous: custom }).changed, false)
+  const cli = patchCliConfigText(JSON.stringify({ plugins: ["./tui", custom] }), { pkgPath: npmSpec, previous: custom })
+  assert.deepEqual(read(cli.text).plugins, ["./tui", npmSpec])
 })

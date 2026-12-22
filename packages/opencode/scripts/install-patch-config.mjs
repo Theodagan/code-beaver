@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 /**
- * Patch an OpenCode config (JSON or JSONC) to register the Code Beaver plugin
- * and its resolution instruction, and the terminal config (cli.json) to register
- * its TUI — without destroying comments or formatting.
+ * Patch an OpenCode config (JSON or JSONC) to register the Code Beaver plugin, and the terminal
+ * config (cli.json) to register its TUI — without destroying comments or formatting. The plugin
+ * is a folder (release install) or a package spec (`@theodagan/code-beaver-opencode@latest`).
+ * The plugin ships its agents and resolution instruction itself, so the `instructions` entry
+ * earlier installers added (…/code-beaver-resolution.md) is removed.
  *
- * Usage: node install-patch-config.mjs <config-file> <plugin-abs-path> <instructions-abs-path> [cli-config-file]
+ * Usage: node install-patch-config.mjs <config-file> <plugin-path-or-spec> [cli-config-file] [previous-install-folder]
  *
  * Exit 0: patched (or already up to date).  Exit 3: could not patch safely;
  * caller should print the manual entries.  Never rewrites the whole file.
@@ -30,14 +32,19 @@ function parseErrors(text) {
   return errors;
 }
 
-// An entry is ours when it names Code Beaver or is this exact install (CODE_BEAVER_HOME may be
-// any folder, so the install path need not contain "code-beaver").
-function isCodeBeaver(entry, pkgPath) {
+// An entry is ours when it names Code Beaver, is this exact install, or is the release folder a
+// previous install used (CODE_BEAVER_HOME may be any folder, so neither path need contain
+// "code-beaver"; switching to the npm package must repoint that entry, not add a second one).
+function isCodeBeaver(entry, pkgPath, previous) {
   const target = typeof entry === "string" ? entry : entry && typeof entry === "object" ? entry.package : undefined;
-  return typeof target === "string" && (target === pkgPath || target.includes("code-beaver"));
+  return typeof target === "string" && (target === pkgPath || target === previous || target.includes("code-beaver"));
 }
 
-export function patchConfigText(text, { pkgPath, instr }) {
+/** The instruction file earlier installers listed; the plugin now adds that text itself. */
+const isOldResolutionInstruction = (entry) =>
+  typeof entry === "string" && path.basename(entry) === "code-beaver-resolution.md";
+
+export function patchConfigText(text, { pkgPath, previous }) {
   // Treat an empty/whitespace-only file as a fresh config (safe to replace).
   if (!text.trim()) {
     text = '{\n  "$schema": "https://opencode.ai/config.json"\n}\n';
@@ -60,13 +67,10 @@ export function patchConfigText(text, { pkgPath, instr }) {
     changed = true;
   };
 
-  // instructions: ensure array exists and contains the path (deduped).
+  // instructions: drop the entry earlier installers added (last first, so indexes hold).
   const instructions = Array.isArray(data?.instructions) ? data.instructions : [];
-  if (!Array.isArray(data?.instructions)) {
-    apply(["instructions"], [instr]);
-  } else if (!instructions.includes(instr)) {
-    apply(["instructions", instructions.length], instr, { isArrayInsertion: true });
-  }
+  for (let i = instructions.length - 1; i >= 0; i--)
+    if (isOldResolutionInstruction(instructions[i])) apply(["instructions", i], undefined);
 
   // plugins: update an existing code-beaver entry, or append one. New entries use the shared
   // daemon (the plugin default): the installer puts it in ~/.code-beaver/bin, where the OpenCode
@@ -76,7 +80,7 @@ export function patchConfigText(text, { pkgPath, instr }) {
   if (!Array.isArray(data?.plugins)) {
     apply(["plugins"], [pkgPath]);
   } else {
-    const idx = plugins.findIndex((entry) => isCodeBeaver(entry, pkgPath));
+    const idx = plugins.findIndex((entry) => isCodeBeaver(entry, pkgPath, previous));
     if (idx === -1) {
       apply(["plugins", plugins.length], pkgPath, { isArrayInsertion: true });
     } else {
@@ -103,7 +107,7 @@ export function patchConfigText(text, { pkgPath, instr }) {
 // OpenCode loads terminal (TUI) plugins only from the global cli.json `plugins` list.
 const CLI_SCHEMA = "https://opencode.ai/v2/cli.json"
 
-export function patchCliConfigText(text, { pkgPath }) {
+export function patchCliConfigText(text, { pkgPath, previous }) {
   if (!text.trim()) text = `{\n  "$schema": "${CLI_SCHEMA}"\n}\n`
   const errors = parseErrors(text)
   if (errors.length) {
@@ -123,7 +127,7 @@ export function patchCliConfigText(text, { pkgPath }) {
   if (!plugins) {
     apply(["plugins"], [pkgPath])
   } else {
-    const idx = plugins.findIndex((entry) => isCodeBeaver(entry, pkgPath))
+    const idx = plugins.findIndex((entry) => isCodeBeaver(entry, pkgPath, previous))
     if (idx === -1) apply(["plugins", plugins.length], pkgPath, { isArrayInsertion: true })
     else if (typeof plugins[idx] === "string") {
       if (plugins[idx] !== pkgPath) apply(["plugins", idx], pkgPath)
@@ -152,17 +156,17 @@ function writePatched(file, { text, changed }) {
   return { status: "updated", changed: true }
 }
 
-export function patchCliConfigFile(file, { pkgPath }) {
+export function patchCliConfigFile(file, { pkgPath, previous }) {
   const original = existsSync(file) ? readFileSync(file, "utf8") : ""
-  return writePatched(file, patchCliConfigText(original, { pkgPath }))
+  return writePatched(file, patchCliConfigText(original, { pkgPath, previous }))
 }
 
-export function patchConfigFile(file, { pkgPath, instr }) {
+export function patchConfigFile(file, { pkgPath, previous }) {
   const existed = existsSync(file);
   const original = existed
     ? readFileSync(file, "utf8")
     : '{\n  "$schema": "https://opencode.ai/config.json"\n}\n';
-  const { text, changed, standalone } = patchConfigText(original, { pkgPath, instr });
+  const { text, changed, standalone } = patchConfigText(original, { pkgPath, previous });
   if (!existed) {
     writeFileSync(file, text);
     return { status: "created", changed: true, standalone };
@@ -183,16 +187,16 @@ export function patchConfigFile(file, { pkgPath, instr }) {
 }
 
 function main(argv = process.argv.slice(2)) {
-  const [file, pkgPath, instr, cliFile] = argv;
-  if (!file || !pkgPath || !instr) {
+  const [file, pkgPath, cliFile, previous] = argv;
+  if (!file || !pkgPath) {
     console.error(
-      "Usage: node scripts/install-patch-config.mjs <config-file> <plugin-abs-path> <instructions-abs-path> [cli-config-file]",
+      "Usage: node scripts/install-patch-config.mjs <config-file> <plugin-path-or-spec> [cli-config-file] [previous-install-folder]",
     );
     process.exit(2);
   }
   for (const [target, patch] of [
-    [file, () => patchConfigFile(path.resolve(file), { pkgPath, instr })],
-    ...(cliFile ? [[cliFile, () => patchCliConfigFile(path.resolve(cliFile), { pkgPath })]] : []),
+    [file, () => patchConfigFile(path.resolve(file), { pkgPath, previous })],
+    ...(cliFile ? [[cliFile, () => patchCliConfigFile(path.resolve(cliFile), { pkgPath, previous })]] : []),
   ]) {
     try {
       const result = patch();

@@ -12,8 +12,9 @@ describe("build resolution guidance", () => {
   const config = JSON.parse(readFileSync(path.join(repoRoot, "opencode.example.json"), "utf8"))
   const dbContext = readFileSync(path.join(repoRoot, "instructions/code-beaver-resolution.md"), "utf8")
 
-  test("the bundled instruction file is wired into the example host configuration", () => {
-    expect(config.instructions.some((entry: string) => entry.endsWith("/instructions/code-beaver-resolution.md"))).toBe(true)
+  test("the plugin brings the instruction itself: the example configuration lists only the plugin", () => {
+    // Added to every request by the plugin (applySharedInstruction); no `instructions` entry needed.
+    expect(config.instructions).toBeUndefined()
     expect(config.plugins.some((entry: { package: string }) => entry.package.endsWith("/plugins/code-beaver"))).toBe(true)
   })
 

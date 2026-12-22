@@ -1,8 +1,5 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "instructions": [
-    "/path/to/code-beaver/packages/opencode/instructions/code-beaver-resolution.md"
-  ],
   "plugins": [
     {
       "package": "/path/to/code-beaver/packages/opencode/plugins/code-beaver",
@@ -23,7 +20,6 @@
         "explainerOutputs": ["html", "excalidraw"],
         "agents": {},
         "toolGrantExclude": [],
-        "daemon": false,
         "daemonPath": ""
       }
     }
