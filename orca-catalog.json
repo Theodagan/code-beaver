@@ -9,6 +9,62 @@
       "ownerId": 136432258,
       "releases": [
         {
+          "version": "0.1.9",
+          "commit": "85fc5dc401a896da29a3a80a154f84305c752a89",
+          "contentHash": "f38a9adfd3ae2cc1d38b7386e963334183bb8b51e12d6dc252efd8a26b48b997",
+          "execution": "trusted-worker",
+          "minimumOrca": "1.4.274",
+          "name": "Code Beaver",
+          "contributes": [
+            {
+              "kind": "panels",
+              "name": "Code Beaver"
+            },
+            {
+              "kind": "commands",
+              "name": "Code Beaver: open"
+            },
+            {
+              "kind": "commands",
+              "name": "Code Beaver: New review"
+            },
+            {
+              "kind": "commands",
+              "name": "Code Beaver: Review uncommitted changes now"
+            },
+            {
+              "kind": "commands",
+              "name": "Code Beaver: Next open finding"
+            },
+            {
+              "kind": "events",
+              "name": "agent.status.changed"
+            },
+            {
+              "kind": "events",
+              "name": "workspace.changed"
+            },
+            {
+              "kind": "statusBarItems",
+              "name": "CB"
+            }
+          ],
+          "capabilities": [
+            "storage:own",
+            "settings:own",
+            "workspace:read",
+            "workspace:write",
+            "workspace:create",
+            "agent:read",
+            "agent:launch",
+            "terminal:send",
+            "notifications:show"
+          ],
+          "license": "MIT",
+          "repository": "https://github.com/Theodagan/code-beaver",
+          "updatedAt": "2026-12-24T13:07:39.621Z"
+        },
+        {
           "version": "0.1.8",
           "commit": "245dbc286465b2da365e986f6b733cdc58c0a330",
           "contentHash": "6354b4c99a05017c34b99670a777faf52c408c5c991dd023bdda4f020462e6c1",
@@ -124,7 +180,7 @@
       "source": {
         "kind": "git",
         "url": "https://github.com/Theodagan/code-beaver.git",
-        "ref": "refs/tags/v0.1.8",
+        "ref": "refs/tags/v0.1.9",
         "path": "packages/orca"
       },
       "description": "Retained code reviews and findings for every agent in Orca: capture, review, triage, dispatch."
