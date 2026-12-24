@@ -85,15 +85,10 @@ Plugin options from `opencode.json` provide defaults for checkout settings. Thes
 
 ### Pixel beaver
 
-`src/ui/shared/beaver/beaver.svg` is the prototype's 28×24 SVG, kept as the source of truth. `rasterize.ts` turns it into
-RGBA frames (the gnaw step moves the body down and the log right) because OpenTUI's `NativeImage` cannot decode SVG.
-`Beaver.tsx` renders the best available tier:
-
-1. **image**: `NativeImage.fromRgba` (nearest-upscaled) in an `<image>`, only when the terminal reports kitty or sixel
-   graphics outside a multiplexer. OpenTUI's own block fallback would paint transparent pixels black.
-2. **blocks**: truecolor `▀`/`▄` half-block text, 14×6 cells, everywhere else or when the image fails. The 2×
-   downsample keeps each block's dominant colour and the facial features (eyes, nose, teeth).
-3. **glyph**: monochrome block art for `NO_COLOR` or when the SVG cannot be read.
+The mascot is traced from the brand board by [`docs/brand/build.py`](../../../../docs/brand/build.py), which writes
+`src/ui/shared/beaver/beaver.svg`. A terminal cannot draw SVG, so `sprites.ts` holds the same animal as
+half-block pixel grids. `BeaverStatus` draws the head above roomy panel empty states; the sidebar and
+narrow panels stay text only, as does `NO_COLOR`.
 
 The Pixel beaver and animation switches live in Settings and persist per checkout.
 

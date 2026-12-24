@@ -1,8 +1,6 @@
 {
   "asset": "beaver-eyes-tails.png",
-  "generator": "built-in image_gen",
+  "generator": "docs/brand (logo mark, rasterized)",
   "transparentBackground": true,
-  "display": "Archived generated artwork. The sidebar no longer renders a mascot or banner.",
-  "reference": "Original beaver.svg mascot, rendered from its FULL pixel grid for the image tool.",
-  "prompt": "Use the attached original Code Beaver pixel mascot as the visual reference. Create a new very shallow horizontal pixel-art strip specifically to sit INLINE beside a terminal collapsible-section title, occupying exactly one terminal row. Match the original's simple low-resolution block pixels, muted reddish-brown fur (#864b2d), dark red-brown outline (#86402d), small dark eyes, peach muzzle (#ffbe99), and two small ivory square incisors. The beaver is gentle and slightly goofy, NOT angry, NOT an owl. One single flat crosshatched paddle tail extends to the LEFT, like the reference. Keep the recognizable friendly face and the one tail side-by-side within the same very shallow band; no full body. No mirrored second tail, no eyebrows, no realistic textures, no text. Center the important shapes on the horizontal midline so a shallow centered display crop retains the eyes and paddle tail. Transparent background, crisp large pixel blocks, wide banner composition at least 8 times wider than tall. This is a compact adaptation of the original reference mascot, not a new character."
+  "display": "One-row strip. The sidebar renders no mascot or banner."
 }

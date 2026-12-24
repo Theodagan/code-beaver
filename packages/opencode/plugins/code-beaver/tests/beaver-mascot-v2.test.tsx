@@ -19,20 +19,13 @@ test("the sprites are rectangular, use only palette letters, and keep the art's 
   }
 })
 
-test("the backdrop is transparent: the grey and white of the source art are gone", () => {
-  const source = readFileSync(new URL("../src/ui/shared/beaver/beaver.svg", import.meta.url), "utf8")
-  expect(source).toContain('fill="#cccccc"')
-  // The corners of the crop are outside the animal.
+test("the sprites use the brand mascot's colours on a transparent backdrop", () => {
+  const source = readFileSync(new URL("../src/ui/shared/beaver/beaver.svg", import.meta.url), "utf8").toLowerCase()
+  for (const colour of Object.values(PALETTE)) expect(source).toContain(colour)
   for (const grid of [FULL, HEAD]) {
     expect(grid[0][0]).toBe(".")
-    expect(grid[grid.length - 1][0] === "." || grid[grid.length - 1][0] in PALETTE).toBe(true)
+    expect(grid.join("").split("h").length - 1).toBeGreaterThan(10)
   }
-  // The enclosed pale pixels of the source became teeth.
-  const teeth = FULL.join("")
-    .split("")
-    .filter((pixel) => pixel === "h" || pixel === "g").length
-  expect(teeth).toBeGreaterThan(10)
-  expect(PALETTE.h).toBe("#ffffff")
 })
 
 test("half-block cells: two pixel rows per terminal row, only half and full blocks", () => {

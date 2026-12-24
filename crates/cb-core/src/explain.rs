@@ -425,15 +425,18 @@ fn code_block(frame: &Resolved) -> String {
     format!(r#"<table class="code" data-language="{}">{rows}</table>"#, frame.language)
 }
 
+/// The beaver icon as a data URI (written by docs/brand/build.py): the page stays self-contained.
+const BRAND_MARK: &str = include_str!("brand-mark.txt");
+
 const CSS: &str = r#"
-:root{--bg:#fbfaf7;--fg:#1d1b18;--muted:#6b665e;--card:#fff;--line:#e6e1d8;--code:#f6f3ee;--hit:#fff1c2;--accent:#8a5a2b;
+:root{--bg:#f4f1e9;--fg:#102333;--muted:#566672;--card:#fffdf8;--line:#ded8ca;--code:#f9f6ef;--hit:#ffe3c8;--accent:#a8480f;
 --high:#c2410c;--medium:#b45309;--low:#2563eb;--ok:#15803d;--start:#e0e7ff;--step:#fff;--decision:#fef3c7;--failure:#fee2e2;--fix:#dcfce7;--external:#f1f5f9}
-@media (prefers-color-scheme:dark){:root{--bg:#171512;--fg:#ece7df;--muted:#a39d93;--card:#211e1a;--line:#36312a;--code:#1c1916;--hit:#3d3317;--accent:#d9a066;
---start:#26304d;--step:#211e1a;--decision:#3a3117;--failure:#3f1d1d;--fix:#173322;--external:#262a30}}
+@media (prefers-color-scheme:dark){:root{--bg:#102333;--fg:#f4f1e9;--muted:#a3aeb6;--card:#183044;--line:#2b465b;--code:#0c1c2a;--hit:#54391f;--accent:#f0935a;
+--start:#1f435c;--step:#183044;--decision:#4a3820;--failure:#3f1d1d;--fix:#1c4638;--external:#22384a}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 main{max-width:1040px;margin:0 auto;padding:28px 20px 60px}
 header{border-bottom:1px solid var(--line);padding-bottom:16px;margin-bottom:8px}
-.kicker{color:var(--accent);font-weight:600;font-size:13px;letter-spacing:.04em;text-transform:uppercase}
+.kicker{color:var(--accent);font-weight:600;font-size:13px;letter-spacing:.04em;text-transform:uppercase}.brand{display:flex;align-items:center;gap:10px}.brand img{height:36px;border-radius:8px}
 h1{font-size:24px;margin:6px 0}h2{font-size:17px;margin:34px 0 10px;display:flex;gap:8px;align-items:center}
 .meta{color:var(--muted);font-size:13px;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
 .sev{border-radius:999px;padding:1px 10px;color:#fff;font-weight:600;font-size:12px}.sev.High{background:var(--high)}.sev.Medium{background:var(--medium)}.sev.Low{background:var(--low)}
@@ -442,7 +445,7 @@ code{background:var(--code);border:1px solid var(--line);border-radius:4px;paddi
 .problem{border-left:4px solid var(--high)}
 ol.stack{list-style:none;padding:0;margin:0;counter-reset:f}
 ol.stack>li{counter-increment:f;margin:0 0 14px;position:relative;padding-left:34px}
-ol.stack>li:before{content:counter(f);position:absolute;left:0;top:12px;width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;font-size:12px;font-weight:700;display:grid;place-items:center}
+ol.stack>li:before{content:counter(f);position:absolute;left:0;top:12px;width:24px;height:24px;border-radius:50%;background:var(--accent);color:var(--bg);font-size:12px;font-weight:700;display:grid;place-items:center}
 ol.stack>li:not(:last-child):after{content:"";position:absolute;left:11px;top:40px;bottom:-14px;border-left:2px dashed var(--line)}
 .frame-head{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.frame-head b{font-size:15px}
 .role{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;border-radius:4px;padding:1px 6px;background:var(--external);color:var(--muted)}
@@ -468,7 +471,7 @@ pub fn html(subject: &Subject, spec: &Spec, frames: &[Resolved]) -> String {
     let mut sections = Vec::new();
     let mut toc = vec![("problem", "The problem"), ("path", "Where it happens")];
     sections.push(format!(
-        r#"<section id="problem"><h2>🦫 The problem in plain words</h2><div class="card problem">{}</div><div class="card"><span class="kicker">As reported</span>{}</div></section>"#,
+        r#"<section id="problem"><h2>The problem in plain words</h2><div class="card problem">{}</div><div class="card"><span class="kicker">As reported</span>{}</div></section>"#,
         prose(&spec.summary),
         prose(&subject.problem)
     ));
@@ -525,7 +528,7 @@ pub fn html(subject: &Subject, spec: &Spec, frames: &[Resolved]) -> String {
     }
     format!(
         r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{id} · {title_short}</title><style>{CSS}</style></head><body><main>
-<header><div class="kicker">Code Beaver explainer</div><h1>{id} · {title}</h1><div class="meta"><span class="sev {sev}">{sev}</span><span class="loc">{file}:{line}</span><span>Generated {date}</span></div><nav class="toc">{toc}</nav></header>
+<header><div class="kicker brand"><img src="{BRAND_MARK}" alt="">Code Beaver explainer</div><h1>{id} · {title}</h1><div class="meta"><span class="sev {sev}">{sev}</span><span class="loc">{file}:{line}</span><span>Generated {date}</span></div><nav class="toc">{toc}</nav></header>
 {sections}
 <footer>Code locations were read from the checkout when this page was generated; the narrative and diagrams come from the agent that investigated the finding. Regenerate it from Code Beaver after the code changes.</footer>
 </main></body></html>
@@ -906,6 +909,7 @@ mod tests {
         assert!(page.contains("<svg class=\"flow\"") && page.contains("<polygon class=\"node decision\"") && page.contains("<svg class=\"sequence\""));
         assert!(page.contains("x is &lt;None&gt;") && page.contains(r#"<span class="add">+new</span>"#));
         assert!(!page.contains("<script"), "no scripts in the page");
+        assert!(page.contains(r#"<img src="data:image/png;base64,"#), "the mark is embedded");
         let md = markdown(&subject(), &spec, &frames);
         assert!(md.contains("flowchart TD") && md.contains("b{\"is it Some?\"}") && md.contains("b -->|\"no\"| c") && md.contains("▶3 │     x.unwrap();"));
         let board = excalidraw(&subject(), &spec, &frames);

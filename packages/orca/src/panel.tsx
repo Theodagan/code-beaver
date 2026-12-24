@@ -410,9 +410,10 @@ function SeverityBadges(props: { counts: Record<string, number>; empty?: string 
   )
 }
 
-/** Code Beaver's pixel beaver, a quiet companion in the header and the empty states. */
+/** Code Beaver's beaver: the icon in headers, the whole animal where there is room. */
 function Beaver(props: { size?: 'xs' | 'sm' | 'md' }): OrcaNode {
-  return <Image src="assets/beaver.png" alt="" size={props.size ?? 'xs'} />
+  const size = props.size ?? 'xs'
+  return <Image src={size === 'xs' ? 'assets/beaver.png' : 'assets/beaver-full.png'} alt="" size={size} />
 }
 
 /** An icon-only destructive action that turns into "Confirm …" in place. */

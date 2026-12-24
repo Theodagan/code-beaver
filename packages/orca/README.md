@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../../docs/brand/logo-dark.svg">
+  <img src="../../docs/brand/logo-light.svg" alt="Code Beaver" width="420">
+</picture>
+
 # code-beaver-orca
 
 Code Beaver plugin for [Orca](https://orca.dev): retained code reviews and findings backed by the local `code-beaver` daemon.

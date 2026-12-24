@@ -194,7 +194,7 @@ test("sidebar keeps retained preview cards while panel requires explicit histori
     expect(view.renderer.root.findDescendantById("cb-report-card")).toBeUndefined()
     expect(view.renderer.root.findDescendantById("cb-latest-review")).toBeDefined()
     expect(view.renderer.root.findDescendantById("cb-panel-empty")).toBeDefined()
-    expect(view.renderer.root.findDescendantById("cb-beaver")).toBeUndefined()
+    expect(view.renderer.root.findDescendantById("cb-beaver")).toBeDefined()
     await click("cb-workspace-summary")
     expect(frame()).toContain("Retained review")
     expect(view.renderer.root.findDescendantById("cb-report-card")).toBeDefined()

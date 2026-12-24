@@ -1,16 +1,13 @@
 <div align="center">
 
-# 🦫 Code Beaver
+<img src="docs/brand/hero.svg" alt="Code Beaver: reviews that outlive the chat. A beaver leans on a stack of findings held by a dam." width="100%">
 
-### Code reviews that survive the chat.
-
-Capture the evidence. Keep the findings. Follow every fix through.
-
-**OpenCode · Orca · CLI**
+**Capture the evidence. Keep the findings. Follow every fix through.**
 
 [Get started](#get-started) · [How it works](#from-review-to-resolution) · [Customize](#public-core-private-workflow) · [Documentation](#documentation)
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-397b85)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-102333)](LICENSE)
+![Hosts: OpenCode, Orca, CLI](https://img.shields.io/badge/hosts-OpenCode%20%C2%B7%20Orca%20%C2%B7%20CLI-E77732)
 
 </div>
 
@@ -137,7 +134,7 @@ explicit choice.
 
 ### Orca
 
-Requires Rust/Cargo and Orca **1.4.259 or newer** with its plugin CLI available.
+Requires Rust/Cargo and Orca **1.4.274 or newer** with its plugin CLI available.
 Run these commands from the repository root:
 
 ```sh

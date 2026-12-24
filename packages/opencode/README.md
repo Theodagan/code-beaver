@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../../docs/brand/logo-dark.svg">
+  <img src="../../docs/brand/logo-light.svg" alt="Code Beaver" width="420">
+</picture>
+
 # Code Beaver for opencode
 
 Captured code reviews and retained findings inside opencode: the sidebar, the review panel,

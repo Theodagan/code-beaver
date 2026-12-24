@@ -364,4 +364,4 @@ install_daemon
 restart_daemon
 
 echo
-log "Done ($VERSION). Findings, reviews and fixes now survive the chat. 🦫"
+log "Done ($VERSION). Findings, reviews and fixes now outlive the chat. 🦫"
