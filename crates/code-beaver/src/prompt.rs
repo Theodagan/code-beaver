@@ -1,14 +1,9 @@
 //! The instructions a reviewer agent receives. Self-contained: any agent CLI (Claude, Codex,
 //! opencode, …) can follow them with no Code Beaver skill or tool installed, by calling the
-//! `code-beaver` command, or, when it cannot reach the daemon, by writing a report file.
+//! `code-beaver` command. A sandbox that blocks the daemon's socket has to be left for that:
+//! there is no other way to publish.
 
 use cb_core::model::ReviewRequest;
-
-pub const REPORT_DIR: &str = ".code-beaver";
-
-pub fn report_file(checkout: &str, request_id: &str) -> String {
-    format!("{checkout}/{REPORT_DIR}/review-{request_id}.json")
-}
 
 /// Shell-quotes a path for the instructions.
 pub fn quote(value: &str) -> String {
@@ -25,7 +20,7 @@ pub const MAX_LAUNCH_PROMPT: usize = 3500;
 /// What the reviewer is launched with: who it is and the one command that prints its brief.
 pub fn reviewer_launch_prompt(request: &ReviewRequest, checkout: &str, binary: &str) -> String {
     format!(
-        "You are Sherlock, Code Beaver's code reviewer. This is a READ-ONLY review of {checkout}: do not modify files.\n\nRun this command first and follow the instructions it prints exactly (review method, the captured changes to analyze, and how to publish your report):\n\n    {} review brief --dir {} --request {}",
+        "You are Sherlock, Code Beaver's code reviewer. This is a READ-ONLY review of {checkout}: do not modify files.\n\nRun this command first and follow the instructions it prints exactly (review method, the captured changes to analyze, and how to publish your report):\n\n    {} review brief --dir {} --request {}\n\nIf a code-beaver command cannot reach the Code Beaver daemon (a sandboxed shell blocks its socket), run the same command again with permission to run outside the sandbox. If you cannot, stop and tell the user why the review was not run or not published.",
         quote(binary),
         quote(checkout),
         request.id
@@ -91,7 +86,7 @@ Write ONE JSON object (no prose, no Markdown fence) and publish it:
 
     {cli} review publish --dir {dir} --request {id} --fingerprint {fingerprint} --file /path/to/report.json
 
-If that command cannot reach Code Beaver (sandboxed shell), write the same JSON to {report_path} instead; Code Beaver picks it up.
+If that command cannot reach the Code Beaver daemon (a sandboxed shell blocks its socket), run it again with permission to run outside the sandbox. If you cannot, the review is not published: tell the user so and why, and include the report JSON in your reply. Writing it to a file does not publish it.
 
 The JSON object has exactly these fields:
 
@@ -124,7 +119,39 @@ Make testing advice actionable when you can: give the exact command that runs a 
 
 Rules: findings ordered High, then Medium, then Low; `steering.status` "Pass" requires `detected: true`; with no findings, `clean.statement` and a non-empty `testingAdvice` are required. Unknown fields are rejected. If publication is refused, read the error, fix the JSON and publish again; do not report unpublished findings as done.
 
-When published, reply with a one-line verdict and the finding IDs the command printed."#,
-        report_path = report_file(checkout, id),
+When published, reply with a one-line verdict and the finding IDs the command printed."#
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn request() -> ReviewRequest {
+        serde_json::from_value(json!({
+            "id": "review-request-1", "sessionId": "cli:1", "scope": "uncommitted",
+            "status": "running", "createdAt": 0, "message": ""
+        }))
+        .unwrap()
+    }
+
+    /// Nothing reads a report file, so no instruction may offer one as a way to publish.
+    #[test]
+    fn a_reviewer_that_cannot_publish_is_told_to_say_so() {
+        let brief = reviewer_prompt(&request(), "/repo", "code-beaver");
+        assert!(!brief.contains("picks it up"));
+        assert!(!brief.contains(".code-beaver"));
+        assert!(brief.contains("outside the sandbox"));
+        assert!(brief.contains("the review is not published"));
+    }
+
+    /// A blocked socket already stops `review brief`, so the launch prompt has to cover it.
+    #[test]
+    fn the_launch_prompt_covers_a_blocked_brief() {
+        let prompt = reviewer_launch_prompt(&request(), "/repo", "code-beaver");
+        assert!(prompt.contains("outside the sandbox"));
+        assert!(prompt.contains("the review was not run"));
+        assert!(prompt.len() <= MAX_LAUNCH_PROMPT);
+    }
 }
