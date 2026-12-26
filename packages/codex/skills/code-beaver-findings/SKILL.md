@@ -11,8 +11,10 @@ checkout and its current branch.
 
 - `findings_list`: open findings (`includeClosed` for the rest), plus pending review requests.
 - `finding_get`: one finding with its evidence, proposed fix, the user's steering and history.
-- `assess`: after reading the current code, record `present`, `absent` or `unknown`, with a `note`
-  naming the evidence. An assessment is not a resolution: it leaves the finding's state alone, and the
+- `assess`: whenever the user asks whether a finding is still present (or to check it), read the current
+  code, then **always record the answer with this tool before replying**: `present`, `absent` or
+  `unknown`, with a `note` naming the evidence. Recording changes no code, so do it even when told not
+  to modify anything. An assessment is not a resolution: it leaves the finding's state alone, and the
   user decides what to do. Do not edit code while checking.
 
 Show findings High first, with ID, title and `file:line`. Keep IDs exactly as returned.
