@@ -54,15 +54,36 @@ a mode that asks, you are prompted for them. A headless run that cannot ask refu
 - The pane loses the keyboard when a permission dialog takes it; press Ctrl+X Tab to return.
 - Steering text, fix choice, applying patches, explainers, exports and review management are not in
   the pane yet. The CLI and the other hosts have them.
-- **Claude Code is not an Orca review companion.** Orca accepts any companion host but `orca`, so it
-  would take: `host.register` with `companion: true` and the checkout's directories; claiming
-  `review.queued` / `review.pending` requests; launching the reviewer and reporting
-  `review.launched` / `review.ended`; and, in Orca's plugin, resuming a session with that host's
-  agent (today `agent.resume` is hard-coded to `opencode`).
+
+## Orca companion
+
+Orca's Code Beaver panel does not run reviewers itself: it sends each review to a companion host.
+A Claude Code session is one (listed as `claude · Sherlock`) while both of these hold, the same
+rule as the OpenCode plugin's:
+
+- Orca's Code Beaver plugin is enabled, and
+- the session runs inside Orca (its terminal or its chat), or Orca has this checkout open as a
+  workspace.
+
+The pane then says "Runs reviews started in Orca". A review started there is claimed by one
+session and run by the read-only reviewer subagent, with the model picked in Orca if any. Reviews
+queued while nobody served are picked up. A failed start is reported to Orca and never relaunched.
+The **Orca companion** option turns this off.
+
+How it differs from OpenCode:
+
+- A mod cannot open a session, so the reviewer is a subagent of your open session, and Orca offers
+  no "run in an existing session" or "open the reviewer's session" for it.
+- Its commands follow this session's permission mode: in a mode that asks, the review waits for
+  your answer in this session.
+- A one-off `claude -p` run never serves.
+- Some Orca panel texts still name OpenCode only.
+
+With both an OpenCode and a Claude Code companion connected, pick the reviewer in Orca's launch form.
 
 ## Development
 
 ```sh
 claude plugin validate packages/claude   # manifest, hooks and types
-claude plugin test packages/claude       # the reviewer guard and the pane against a stand-in daemon
+claude plugin test packages/claude       # guard, pane and companion against a stand-in daemon
 ```

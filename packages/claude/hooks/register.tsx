@@ -451,7 +451,9 @@ export const register: Register = (on, options) => {
       immediate: true,
     })
     const started = await next(e)
-    // A headless run draws nothing: leave the daemon alone until it is asked for.
+    // What an earlier load of the module showed; the new connection decides again.
+    await update($, serving, () => false)
+    // A one-off run draws nothing and cannot host a review: leave the daemon alone until asked.
     if (ctx.isLive) void refresh($, ctx)
     return started
   })
