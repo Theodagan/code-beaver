@@ -70,7 +70,7 @@ test('the pane lists open findings by severity and counts them', async ($, on) =
   const sent: Sent[] = []
   const seen = engine(on, sent)
   await run($)
-  expect(seen.statuses.at(-1)).toBe('beaver: 2 open')
+  expect(seen.statuses.at(-1)).toBe('2 open findings')
 
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })

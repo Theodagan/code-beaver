@@ -35,7 +35,7 @@ export type Actions = {
   refresh: () => void
   review: () => void
   cancel: (requestId: string) => void
-  setScope: (scope: string) => void
+  nextScope: () => void
   setNote: (note: string) => void
   fix: (finding: FindingDetail) => void
   check: (finding: FindingDetail) => void
@@ -78,6 +78,7 @@ export function draw(ui: ElementTable, model: Model, act: Actions) {
   const findings = openFindings(snapshot.findings)
   const active = snapshot.requests.filter(r => ['queued', 'running', 'uncertain'].includes(r.status))
   const branch = snapshot.scopeRef.replace(/^refs\/heads\//, '')
+  const scopeLabel = SCOPES.find(s => s.value === model.scope)?.label ?? model.scope
 
   return (
     <Box flexDirection="column" gap={1}>
@@ -104,17 +105,9 @@ export function draw(ui: ElementTable, model: Model, act: Actions) {
           <Button key={`cancel-${r.id}`} label="Cancel review" onPress={() => act.cancel(r.id)} />
         </Box>
       ))}
-      {'Select' in ui && (
-        <ui.Select
-          key="scope"
-          label="Scope "
-          options={SCOPES}
-          value={model.scope}
-          onSelect={act.setScope}
-        />
-      )}
-      <Box flexDirection="row" gap={1}>
+      <Box flexDirection="row" gap={1} flexWrap="wrap">
         <Button key="review" label="Review" hotkey="v" variant="primary" onPress={act.review} />
+        <Button key="scope" label={`Scope: ${scopeLabel}`} hotkey="o" onPress={act.nextScope} />
         <Button key="refresh" label="Refresh" hotkey="r" onPress={act.refresh} />
       </Box>
     </Box>

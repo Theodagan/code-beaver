@@ -2,8 +2,8 @@
 
 export const REVIEWER = 'code-beaver:reviewer'
 
-/** Tools that cannot change anything. `Bash` is judged separately by `refuseCommand`. */
-export const READING_TOOLS: readonly string[] = ['Read', 'Glob', 'Grep']
+/** Tools that change nothing (the last one hands the answer back). `Bash` is judged by `refuseCommand`. */
+export const READING_TOOLS: readonly string[] = ['Read', 'Glob', 'Grep', 'SubagentHandback']
 
 /** `code-beaver` subcommands a reviewer needs. No `call`, `resolve`, `stop` or `daemon`. */
 const SUBCOMMANDS: readonly (readonly string[])[] = [

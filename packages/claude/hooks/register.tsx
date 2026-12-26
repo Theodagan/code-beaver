@@ -69,7 +69,7 @@ const refresh = async ($: EngineInterface, ctx: Context) => {
     }
     await update($, view, (): View => ({ status: 'ready', snapshot }))
     const open = openFindings(state.findings).length
-    $.ui.status(open ? `beaver: ${open} open` : undefined)
+    $.ui.status(open ? `${open} open finding${open === 1 ? '' : 's'}` : undefined)
     const shown = await read($, detail)
     if (shown) {
       const now = state.findings.find(f => f.id === shown.id)
@@ -370,7 +370,8 @@ export const register: Register = (on, options) => {
             await rpc($, ctx, 'review.cancel', { requestId, confirmed: true })
             return 'Review cancelled.'
           }),
-        setScope: value => void update($, scope, () => value),
+        nextScope: () =>
+          void update($, scope, now => SCOPES[(SCOPES.findIndex(s => s.value === now) + 1) % SCOPES.length]!.value),
         setNote: value => void update($, note, () => value),
         fix: f => void fix($, ctx, f),
         check: f => void check($, ctx, f),
@@ -457,6 +458,16 @@ export const register: Register = (on, options) => {
   on('session.end', async ($, e, next) => {
     for (const task of await read($, fixes)) await settle($, ctx, task.terminalId, task.directory, 'stopped')
     await update($, fixes, () => [])
+    // A reviewer outlives /clear; any other end takes it along, so its request must not stay active.
+    if (e.reason !== 'clear') {
+      for (const reviewer of Object.values(await read($, reviewers))) {
+        if (reviewer.kind === 'check') await settle($, ctx, reviewer.terminalId, reviewer.directory, 'stopped')
+        else
+          await rpc($, ctx, 'review.ended', { requestId: reviewer.requestId, reason: 'stopped' }, reviewer.directory).catch(
+            (error: unknown) => $.ui.log(`could not settle the review: ${message(error)}`, { to: 'debug' }),
+          )
+      }
+    }
     return next(e)
   })
 }
