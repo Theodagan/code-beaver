@@ -1,6 +1,7 @@
 {
   "name": "code-beaver",
   "owner": { "name": "Theodagan" },
+  "description": "Code Beaver: retained code reviews and findings for coding agents.",
   "plugins": [
     {
       "name": "code-beaver",
