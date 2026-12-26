@@ -12,8 +12,12 @@ import type {
   Snapshot,
   View,
 } from '../types'
+import { AGENT, HOST, LEAVE_GRACE_MS, MODELS, isCompanion, isHere } from './companion'
+import type { HostEntry } from './companion'
 import { call, findBinary, message } from './daemon'
 import { READING_TOOLS, REVIEWER, refuseCommand } from './guard'
+import { runLink } from './link'
+import type { Send } from './link'
 import { SCOPES, draw, lineText, openFindings } from './view'
 
 const PANE = 'code-beaver'
@@ -23,6 +27,7 @@ const view = atom({ plugin: 'code-beaver', key: 'view' } as const, { status: 'lo
 const detail = atom({ plugin: 'code-beaver', key: 'detail' } as const, null as FindingDetail | null, { shape: 'detail-1' })
 const notice = atom({ plugin: 'code-beaver', key: 'notice' } as const, null as Notice | null, { shape: 'notice-1' })
 const note = atom({ plugin: 'code-beaver', key: 'note' } as const, '')
+const serving = atom({ plugin: 'code-beaver', key: 'companion' } as const, false)
 const scope = atom({ plugin: 'code-beaver', key: 'scope' } as const, 'uncommitted')
 const reviewers = atom({ plugin: 'code-beaver', key: 'reviewers' } as const, {} as Record<string, Reviewer>, { shape: 'reviewers-1' })
 const fixes = atom({ plugin: 'code-beaver', key: 'fixes' } as const, [] as FixTask[], { shape: 'fixes-1' })
@@ -39,7 +44,18 @@ type Context = {
   configuredBinary: unknown
   binary?: string
   isWatching: boolean
-  isInteractive: boolean
+  /** A session that stays up: an interactive one, or an Orca chat. A one-off run is neither. */
+  isLive: boolean
+  companion: {
+    isEnabled: boolean
+    isProcessInOrca: boolean
+    /** The held connection, while there is one. */
+    send?: Send
+    directory: string
+    isOn: boolean
+    leaving: number
+    claiming: Set<string>
+  }
   actions: number
   agentTypes: Map<string, string>
 }
@@ -68,6 +84,7 @@ const refresh = async ($: EngineInterface, ctx: Context) => {
       requests: state.requests,
     }
     await update($, view, (): View => ({ status: 'ready', snapshot }))
+    await follow($, ctx, state.scope.canonicalDirectory)
     const open = openFindings(state.findings).length
     $.ui.status(open ? `${open} open finding${open === 1 ? '' : 's'}` : undefined)
     const shown = await read($, detail)
@@ -79,40 +96,142 @@ const refresh = async ($: EngineInterface, ctx: Context) => {
         await update($, detail, () => full)
       }
     }
-    if (ctx.isInteractive) void watch($, ctx)
+    if (ctx.isLive) void watch($, ctx)
   } catch (error) {
     await update($, view, (): View => ({ status: 'unavailable', message: message(error) }))
     $.ui.status(undefined)
   }
 }
 
-/** Redraws on the daemon's `state.changed` events, so nothing polls. */
+/**
+ * Holds one connection to the daemon: its events redraw the pane (nothing polls) and, in
+ * companion mode, bring Orca's reviews. Reconnects with a growing delay, never starting a
+ * daemon that was stopped.
+ */
 const watch = async ($: EngineInterface, ctx: Context) => {
   if (ctx.isWatching) return
   ctx.isWatching = true
   try {
     const { socket } = await rpc<{ socket: string }>($, ctx, 'status')
-    const { token } = await $.process.open({ argv: ['nc', '-U', socket] })
-    try {
-      await $.process.send({ token, text: '{"id":1,"method":"subscribe"}\n' })
-      let buffer = ''
-      for (;;) {
-        const piece = await $.process.read({ token })
-        if ('exit' in piece) break
-        if (piece.stream !== 'stdout' || !('text' in piece)) continue
-        buffer += piece.text
-        const lines = buffer.split('\n')
-        buffer = lines.pop() ?? ''
-        if (lines.some(line => line.includes('"state.changed"'))) await refresh($, ctx)
-      }
-    } finally {
-      await $.process.close({ token }).catch(() => {})
+    for (let delay = 2000; ; delay = Math.min(delay * 2, 60_000)) {
+      const heard = await runLink($, socket, {
+        onOpen: send => connected($, ctx, send),
+        onEvent: (method, params) => heed($, ctx, method, params),
+        onError: error => $.ui.log(`companion: ${message(error)}`, { to: 'debug' }),
+      })
+      ctx.companion.send = undefined
+      await serve($, ctx, false)
+      if (heard) delay = 2000
+      await $.clock.sleep(delay)
     }
   } catch (error) {
     $.ui.log(`live updates stopped: ${message(error)}`, { to: 'debug' })
   } finally {
     // The next refresh (a turn's end, the pane) connects again.
     ctx.isWatching = false
+  }
+}
+
+const connected = async ($: EngineInterface, ctx: Context, send: Send) => {
+  await send('subscribe')
+  const { companion } = ctx
+  if (!companion.isEnabled || !companion.directory) return
+  companion.send = send
+  await send('host.register', {
+    host: HOST,
+    version: (await $.session.version()).version,
+    companion: false,
+    directories: [companion.directory],
+    agents: [AGENT],
+    models: MODELS,
+    // A mod cannot open a session: each review is a subagent of this one.
+    sessions: [],
+  })
+  await evaluate($, ctx, (await send<{ hosts: HostEntry[] }>('hosts.list')).hosts)
+}
+
+const heed = ($: EngineInterface, ctx: Context, method: string, params: unknown) => {
+  const lost = (error: unknown) => $.ui.log(`companion: ${message(error)}`, { to: 'debug' })
+  if (method === 'state.changed') void refresh($, ctx)
+  if (method === 'hosts.changed') void evaluate($, ctx, (params as { hosts?: HostEntry[] }).hosts ?? []).catch(lost)
+  if (method === 'review.queued') {
+    const queued = params as { requestId: string; host: string; directory?: string }
+    if (queued.host === HOST && ctx.companion.isOn && isHere(queued.directory, ctx.companion.directory)) {
+      void claim($, ctx, queued.requestId).catch(lost)
+    }
+  }
+}
+
+/** Enters companion mode at once; leaves it after a grace period. */
+const evaluate = async ($: EngineInterface, ctx: Context, hosts: readonly HostEntry[]) => {
+  const { companion } = ctx
+  if (!companion.send) return
+  if (isCompanion({ processInOrca: companion.isProcessInOrca, directory: companion.directory, hosts })) {
+    companion.leaving++
+    if (!companion.isOn) await serve($, ctx, true)
+    return
+  }
+  if (!companion.isOn) return
+  const leaving = ++companion.leaving
+  await $.clock.sleep(LEAVE_GRACE_MS)
+  if (leaving === companion.leaving) await serve($, ctx, false)
+}
+
+const serve = async ($: EngineInterface, ctx: Context, isOn: boolean) => {
+  const { companion } = ctx
+  if (companion.isOn === isOn) return
+  companion.isOn = isOn
+  await update($, serving, () => isOn)
+  const { send } = companion
+  if (!send) return
+  await send('host.update', { companion: isOn })
+  if (!isOn) return
+  // Reviews queued while nobody was serving.
+  const { requests } = await send<{ requests: { id: string }[] }>('review.pending', {
+    directory: companion.directory,
+    host: HOST,
+  })
+  for (const request of requests) await claim($, ctx, request.id)
+}
+
+/** The session moved to another checkout (a worktree, say): serve that one. */
+const follow = async ($: EngineInterface, ctx: Context, directory: string) => {
+  const { companion } = ctx
+  if (companion.directory === directory) return
+  companion.directory = directory
+  // A lost connection registers the new directory when it comes back.
+  await companion.send?.('host.update', { directories: [directory] }).catch(() => undefined)
+}
+
+/** Claims an Orca review and runs it in a reviewer subagent. Never relaunches. */
+const claim = async ($: EngineInterface, ctx: Context, requestId: string) => {
+  const { companion } = ctx
+  const { send, directory } = companion
+  if (!send || companion.claiming.has(requestId)) return
+  companion.claiming.add(requestId)
+  try {
+    let request: { model?: string | null }
+    try {
+      // On the held connection: the claim names it as the claimant.
+      request = await send('review.claim', { directory, requestId })
+    } catch (error) {
+      // Another companion won it, or it was cancelled.
+      $.ui.log(`claim refused: ${message(error)}`, { to: 'debug' })
+      return
+    }
+    try {
+      const { brief } = await rpc<{ brief: string }>($, ctx, 'review.brief', { requestId }, directory)
+      const agentId = await spawnReviewer($, ctx, brief, 'Code Beaver review from Orca', request.model ?? undefined)
+      await update($, reviewers, all => ({ ...all, [agentId]: { kind: 'review', requestId, directory } satisfies Reviewer }))
+      await send('review.launched', { directory, requestId, agent: AGENT, hostSessionId: await $.session.id() })
+      $.ui.toast('Orca asked for a review: a read-only reviewer is running.')
+    } catch (error) {
+      await send('review.launched', { directory, requestId, agent: AGENT, error: message(error) })
+      await send('review.ended', { directory, requestId, reason: 'failed to start' })
+      await say($, ctx, `The review asked for in Orca did not start: ${message(error)}`, true)
+    }
+  } finally {
+    companion.claiming.delete(requestId)
   }
 }
 
@@ -155,8 +274,8 @@ const prepare = async ($: EngineInterface, ctx: Context, finding: FindingDetail,
   return { prompt, recordId: prepared.record.id, launched }
 }
 
-const spawnReviewer = async ($: EngineInterface, ctx: Context, prompt: string, description: string) => {
-  const spawned = await $.agent.spawn({ prompt, description, subagentType: REVIEWER })
+const spawnReviewer = async ($: EngineInterface, ctx: Context, prompt: string, description: string, model?: string) => {
+  const spawned = await $.agent.spawn({ prompt, description, subagentType: REVIEWER, model })
   if (spawned.deny !== undefined) throw new Error(spawned.deny)
   if (!spawned.agentId) throw new Error('The reviewer did not start')
   ctx.agentTypes.set(spawned.agentId, REVIEWER)
@@ -304,13 +423,27 @@ export const register: Register = (on, options) => {
   const ctx: Context = {
     configuredBinary: options.binaryPath,
     isWatching: false,
-    isInteractive: false,
+    isLive: false,
+    companion: {
+      isEnabled: options.orcaCompanion !== false,
+      isProcessInOrca: false,
+      directory: '',
+      isOn: false,
+      leaving: 0,
+      claiming: new Set(),
+    },
     actions: 0,
     agentTypes: new Map(),
   }
 
   on('session.start', async ($, e, next) => {
-    ctx.isInteractive = e.isInteractive
+    // Orca's chat drives Claude Code headless but keeps it up, and says so here.
+    ctx.isLive = e.isInteractive || (await $.env.get('CLAUDE_CODE_ENTRYPOINT')) === 'orca'
+    ctx.companion.isProcessInOrca = Boolean(
+      (await $.env.get('ORCA_APP_VERSION')) ||
+        (await $.env.get('ORCA_USER_DATA_PATH')) ||
+        (await $.env.get('ORCA_CLI_COMMAND')),
+    )
     await $.command.register({
       name: 'beaver',
       description: 'Code Beaver findings pane; `/beaver review` starts a review',
@@ -319,7 +452,7 @@ export const register: Register = (on, options) => {
     })
     const started = await next(e)
     // A headless run draws nothing: leave the daemon alone until it is asked for.
-    if (ctx.isInteractive) void refresh($, ctx)
+    if (ctx.isLive) void refresh($, ctx)
     return started
   })
 
@@ -358,6 +491,7 @@ export const register: Register = (on, options) => {
         notice: await read($, notice),
         note: await read($, note),
         scope: await read($, scope),
+        isCompanion: await read($, serving),
       },
       {
         select: id => void select($, ctx, id),
@@ -433,7 +567,7 @@ export const register: Register = (on, options) => {
       // Ending a turn settles the task; the finding stays as the daemon has it.
       for (const task of ended) await settle($, ctx, task.terminalId, task.directory, outcome, e.answer)
       if (ended.length) await update($, fixes, all => all.filter(f => f.turnId !== e.turnId))
-      if (ctx.isInteractive) void refresh($, ctx)
+      if (ctx.isLive) void refresh($, ctx)
       return done
     }
     const reviewer = (await read($, reviewers))[e.agentId]
@@ -451,7 +585,7 @@ export const register: Register = (on, options) => {
         $.ui.log(`could not settle the review: ${message(error)}`, { to: 'debug' })
       }
     }
-    if (ctx.isInteractive) void refresh($, ctx)
+    if (ctx.isLive) void refresh($, ctx)
     return done
   })
 

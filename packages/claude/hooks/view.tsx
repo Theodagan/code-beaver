@@ -50,6 +50,7 @@ export type Model = {
   notice: Notice | null
   note: string
   scope: string
+  isCompanion: boolean
 }
 
 export function draw(ui: ElementTable, model: Model, act: Actions) {
@@ -85,6 +86,7 @@ export function draw(ui: ElementTable, model: Model, act: Actions) {
       <Text bold>
         {findings.length} open · {branch}
       </Text>
+      {model.isCompanion && <Text dimColor>Runs reviews started in Orca.</Text>}
       {banner}
       <Box flexDirection="column">
         {findings.length === 0 && <Text dimColor>No open findings.</Text>}

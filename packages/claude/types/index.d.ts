@@ -59,6 +59,7 @@ declare module 'claude-code' {
       detail: Shaped<FindingDetail | null>
       notice: Shaped<Notice | null>
       note: string
+      companion: boolean
       scope: string
       reviewers: Shaped<Record<string, Reviewer>>
       fixes: Shaped<FixTask[]>
