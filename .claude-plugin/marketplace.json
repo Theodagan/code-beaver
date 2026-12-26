@@ -1,0 +1,11 @@
+{
+  "name": "code-beaver",
+  "owner": { "name": "Theodagan" },
+  "plugins": [
+    {
+      "name": "code-beaver",
+      "source": "./packages/claude",
+      "description": "Retained code reviews and findings in Claude Code, shared with OpenCode, Orca and the CLI."
+    }
+  ]
+}

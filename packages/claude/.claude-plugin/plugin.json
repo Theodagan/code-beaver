@@ -1,0 +1,16 @@
+{
+  "name": "code-beaver",
+  "version": "0.1.9",
+  "description": "Code Beaver reviews and findings inside Claude Code: a findings pane, a read-only reviewer and review, findings and resolve skills over the local Code Beaver daemon.",
+  "author": { "name": "Theodagan" },
+  "homepage": "https://github.com/Theodagan/code-beaver",
+  "license": "MIT",
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "binaryPath": {
+      "type": "string",
+      "title": "Code Beaver binary",
+      "description": "Absolute path to the code-beaver binary. Empty: ~/.code-beaver/bin/code-beaver, then PATH."
+    }
+  }
+}
