@@ -1,0 +1,27 @@
+{
+  "name": "code-beaver",
+  "version": "0.1.9",
+  "description": "Retained code reviews and findings, shared with OpenCode, Orca and the Code Beaver CLI.",
+  "author": { "name": "Theodagan", "url": "https://github.com/Theodagan" },
+  "homepage": "https://github.com/Theodagan/code-beaver",
+  "repository": "https://github.com/Theodagan/code-beaver",
+  "license": "MIT",
+  "keywords": ["code-review", "findings"],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Code Beaver",
+    "shortDescription": "Code reviews and findings that outlive the chat",
+    "longDescription": "Review captured code, keep the findings in a local daemon, and report which ones you fixed.",
+    "developerName": "Theodagan",
+    "category": "Developer Tools",
+    "capabilities": ["Read", "Write"],
+    "websiteURL": "https://github.com/Theodagan/code-beaver",
+    "defaultPrompt": [
+      "Review my uncommitted changes with Code Beaver.",
+      "Show the open Code Beaver findings.",
+      "Fix the High findings and report the ones you resolved."
+    ],
+    "brandColor": "#E77732"
+  }
+}
