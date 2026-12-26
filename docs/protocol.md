@@ -42,7 +42,7 @@ written for people.
 | `finding.patchPreview` | `findingId` | `{findingId, findingVersion, diffHash, files[{file, before, after}], diff}` (sha256 before/after) |
 | `finding.patchApply` | `sessionId, actionId, findingId, expectedVersion, diffHash, files, confirmed` | the patch attempt (`applied`, `failed`, `uncertain`); applied marks the finding fixed |
 | `review.preview` | `scope, base?, range?, paths?` | captured source + per-file `+/−` (`base` overrides the checkout setting) |
-| `review.start` | `sessionId, actionId, scope, base?, range?, paths?, expectedFingerprint?, instructions?, name?, agent?, host?, model?, intoSession?` | with `host`: queued for a companion of that host (refused when none serves the checkout) and announced by `review.queued`; | `{request, prompt, reportFile}`: the host launches the reviewer with `prompt` |
+| `review.start` | `sessionId, actionId, scope, base?, range?, paths?, expectedFingerprint?, instructions?, name?, agent?, host?, model?, intoSession?` | with `host`: queued for a companion of that host (refused when none serves the checkout) and announced by `review.queued`; | `{request, prompt}`: the host launches the reviewer with `prompt` |
 | `review.launched` | `requestId, agent?, terminalId?, hostSessionId?, error?` | request (running, or uncertain with the error) |
 | `review.brief` | `requestId` | `{brief}`: the reviewer's full instructions |
 | `review.source` | `requestId` | the captured patch and files |
@@ -77,6 +77,10 @@ A reviewer publishes one JSON object (`code-beaver review brief` prints the exac
 `{label, command?, prompt?}` to run it or send it to an agent), optional `nextSteps`,
 `clean`, `rootCauses`. The daemon fills `scope` from the captured source. Findings must cite
 captured files (any existing file for a no-diff review).
+
+A report reaches the daemon only through `review.publish`. A reviewer whose sandbox blocks the
+socket has to run the command outside the sandbox; otherwise its review is not published, and the
+request stays active until it is cancelled, ended or expires.
 
 ## Exact patches
 

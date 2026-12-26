@@ -231,11 +231,7 @@ impl Engine {
                     .map_err(|e| Error::new(format!("Invalid review request: {e}")))?;
                 let request = service.start(&input)?;
                 let prompt = prompt::reviewer_launch_prompt(&request, &checkout.canonical_directory, &self.binary);
-                Ok(json!({
-                    "request": request,
-                    "prompt": prompt,
-                    "reportFile": prompt::report_file(&checkout.canonical_directory, &request.id),
-                }))
+                Ok(json!({ "request": request, "prompt": prompt }))
             }
             "review.launched" => {
                 let request_id = string(params, "requestId")?;
@@ -640,5 +636,41 @@ impl Engine {
             }
         }
         changed
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `reportFile` named a file nothing reads.
+    #[test]
+    fn review_start_offers_no_report_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path().join("repo");
+        std::fs::create_dir(&repo).unwrap();
+        let git = |args: &[&str]| {
+            let status = std::process::Command::new("git")
+                .args(["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"])
+                .args(args)
+                .current_dir(&repo)
+                .status()
+                .unwrap();
+            assert!(status.success(), "git {args:?}");
+        };
+        git(&["init", "-q", "-b", "main"]);
+        std::fs::write(repo.join("a.txt"), "one\n").unwrap();
+        git(&["add", "."]);
+        git(&["commit", "-qm", "init"]);
+        std::fs::write(repo.join("a.txt"), "two\n").unwrap();
+        let engine = Engine::new(Db::open(&dir.path().join("store.sqlite3")).unwrap(), "code-beaver".into());
+
+        let started = engine
+            .handle("review.start", &json!({ "directory": repo, "sessionId": "cli:1", "actionId": "a1", "scope": "uncommitted" }))
+            .unwrap()
+            .result;
+
+        assert!(started["request"]["id"].is_string());
+        assert!(started.get("reportFile").is_none());
     }
 }
