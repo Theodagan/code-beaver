@@ -1,10 +1,15 @@
 <div align="center">
 
-<img src="docs/brand/hero.svg" alt="Code Beaver: reviews that outlive the chat. A beaver leans on a stack of findings held by a dam." width="100%">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/hero-dark.svg">
+  <img src="docs/brand/hero.svg" alt="Code Beaver: reviews that outlive the chat. A beaver leans on a stack of findings held by a dam." width="100%">
+</picture>
 
 **Capture the evidence. Keep the findings. Follow every fix through.**
 
 [Get started](#get-started) · [How it works](#from-review-to-resolution) · [Customize](#public-core-private-workflow) · [Documentation](#documentation)
+
+**English** · [Français](README.fr.md)
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-102333)](LICENSE)
 ![Hosts: OpenCode, Orca, CLI](https://img.shields.io/badge/hosts-OpenCode%20%C2%B7%20Orca%20%C2%B7%20CLI-E77732)

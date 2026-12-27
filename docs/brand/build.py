@@ -148,9 +148,39 @@ tail = np.zeros(navy.shape, bool)
 tail[:, : 92 * ZOOM] = navy[:, : 92 * ZOOM]
 letters[tail] = (163, 174, 182)
 trace("logo-dark", Image.fromarray(letters), "Code Beaver")
-hero = trace("hero", cut_out(region((26, 688, 1512, 1002), erase=(0, 688, 200, 722))), "Code Beaver: Reviews that outlive the chat.")
-hero = re.sub(r"(<svg [^>]*>)", r'\1<rect width="100%" height="100%" rx="80" fill="#f4f1e9"/>', hero)
-(OUT / "hero.svg").write_text(hero)
+scene = cut_out(region((26, 688, 1512, 1002), erase=(0, 688, 200, 722)))
+TAGLINE = "Code Beaver: Reviews that outlive the chat."
+
+
+def banner_svg(name, image, fill):
+    svg = trace(name, image, TAGLINE)
+    svg = re.sub(r"(<svg [^>]*>)", rf'\1<rect width="100%" height="100%" rx="80" fill="{fill}"/>', svg)
+    (OUT / f"{name}.svg").write_text(svg)
+    return svg
+
+
+hero = banner_svg("hero", scene, "#f4f1e9")
+# GitHub's dark theme gets the banner on navy, with the same swaps as logo-dark.
+night = np.array(scene)
+navy = (night == NAVY).all(axis=2)
+cream = (night == CREAM).all(axis=2)
+words = np.zeros(navy.shape, bool)
+words[: 190 * ZOOM, 215 * ZOOM : 760 * ZOOM] = True
+words[190 * ZOOM : 242 * ZOOM, 55 * ZOOM : 760 * ZOOM] = True
+night[words & cream] = KEY
+night[words & navy] = CREAM
+parts, _ = ndimage.label(navy & ~words)
+for part, (rows, cols) in enumerate(ndimage.find_objects(parts), 1):
+    for x0, y0, x1, y1, slate in (
+        (30, 88, 117, 182, (163, 174, 182)),  # the logo's tail
+        (930, 22, 1030, 130, (163, 174, 182)),  # the big beaver's tail
+        (1022, 102, 1168, 135, (102, 119, 131)),  # its paws, which would sink into the navy
+    ):
+        if x0 * ZOOM <= cols.start and cols.stop <= x1 * ZOOM and y0 * ZOOM <= rows.start and rows.stop <= y1 * ZOOM:
+            night[parts == part] = slate
+crosshatch, _ = ndimage.label(cream)
+night[crosshatch == crosshatch[60 * ZOOM : 100 * ZOOM, 960 * ZOOM : 1000 * ZOOM].max()] = KEY
+banner_svg("hero-dark", Image.fromarray(night), "#102333")
 
 card = Image.new("RGB", (1280, 640), CREAM)
 banner = Image.open(io.BytesIO(bytes(resvg_py.svg_to_bytes(svg_string=hero, width=1280)))).convert("RGBA")
