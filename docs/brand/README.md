@@ -13,7 +13,7 @@ resolved ones turn mint.
 
 | File | Use |
 |---|---|
-| `hero.svg` | README banner |
+| `hero.svg`, `hero-dark.svg` | README banner on light or dark pages |
 | `social-card.png` | GitHub social preview (Settings → General → Social preview), 1280×640 |
 | `icon.svg`, `icon-512.png` | App or avatar icon |
 | `favicon.png` | Icon alone, 256×256: Orca project icon or favicon |
