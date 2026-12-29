@@ -1,0 +1,12 @@
+{
+  "name": "code-beaver",
+  "interface": { "displayName": "Code Beaver" },
+  "plugins": [
+    {
+      "name": "code-beaver",
+      "source": { "source": "local", "path": "./packages/codex" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Developer Tools"
+    }
+  ]
+}
