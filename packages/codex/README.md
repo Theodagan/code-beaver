@@ -10,7 +10,7 @@ Requirements: a Codex CLI with plugins (tested with 0.180.0), `python3` (3.9 or 
 the `code-beaver` binary.
 
 ```sh
-codex plugin marketplace add Theodagan/code-beaver
+codex plugin marketplace add Theodagan/code-beaver --ref dev
 codex plugin add code-beaver@code-beaver
 ```
 

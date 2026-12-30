@@ -12,7 +12,7 @@
 **English** · [Français](README.fr.md)
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-102333)](LICENSE)
-![Hosts: OpenCode, Orca, CLI](https://img.shields.io/badge/hosts-OpenCode%20%C2%B7%20Orca%20%C2%B7%20CLI-E77732)
+![Hosts: OpenCode, Orca, Claude Code, Codex, CLI](https://img.shields.io/badge/hosts-OpenCode%20%C2%B7%20Orca%20%C2%B7%20Claude%20Code%20%C2%B7%20Codex%20%C2%B7%20CLI-E77732)
 
 </div>
 
@@ -21,8 +21,8 @@ keeps findings beyond a single conversation, and lets you choose which fixes to 
 defer or verify. Your agents do the investigation and implementation; Code Beaver keeps the
 evidence, decisions and follow-through together.
 
-Use it inside **OpenCode**, in **Orca's native panel**, or from a terminal. Connect both hosts to
-the same local daemon to share findings for the same checkout and branch.
+Use it inside **OpenCode**, **Claude Code** or **Codex**, in **Orca's native panel**, or from a
+terminal. They all use the same local daemon, so they share findings for the same checkout and branch.
 
 ## From review to resolution
 
@@ -42,7 +42,7 @@ flowchart LR
 | **Findings with a lifecycle** | Stable IDs, severity, history, review grouping, your steering, and explicit ignore, defer and resolution actions. |
 | **Fixes on your terms** | Select findings and recommended fixes or write your own directions. Dispatch individually, hand a batch to Plan, or request a check. |
 | **Visual explanations** | An agent traces the call path; the server reads real source and produces HTML, an editable Excalidraw board and/or Markdown. |
-| **One backlog across hosts** | OpenCode, Orca and the CLI share checkout documents through a local Rust daemon with revision checks. |
+| **One backlog across hosts** | OpenCode, Orca, Claude Code, Codex and the CLI share checkout documents through a local Rust daemon with revision checks. |
 | **A core you can make yours** | Public review skills and agents, with private models, permissions, instruction files and optional presentation workflows. |
 
 ### A finding is more than a chat message
@@ -60,7 +60,7 @@ the chat shows a short acknowledgement. Your Plan agent's instructions govern pl
 
 ## Get started
 
-One command (interactive; pick OpenCode, Orca, or both — no npm token needed):
+One command (interactive; pick any mix of OpenCode, Orca, and the experimental Claude Code and Codex plugins; no npm token needed):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Theodagan/code-beaver/main/install.sh | bash
@@ -68,17 +68,20 @@ curl -fsSL https://raw.githubusercontent.com/Theodagan/code-beaver/main/install.
 
 It installs the shared daemon in `~/.code-beaver/bin`, registers the OpenCode plugin in
 `opencode.json` (server) and the global `cli.json` (TUI), each with a backup next to it and JSONC
-comments/trailing commas preserved, and installs the Orca plugin from the Code Beaver catalog.
-Non-interactive flags are available:
-`install.sh --opencode | --orca | --both [--opencode-source release|npm] [--orca-source catalog|folder] [--approve-orca] [--version vX.Y.Z]`.
+comments/trailing commas preserved, and installs the Orca plugin from the Code Beaver catalog. The
+Claude Code and Codex plugins are **experimental**: they come from this repository's `dev` branch, and
+only when you pick them or pass `--claude`, `--codex` or `--all`. With no terminal to ask on, it
+installs for OpenCode and Orca, whichever is on your `PATH`. Non-interactive flags are available:
+`install.sh [--opencode] [--orca] [--both] [--claude] [--codex] [--all] [--opencode-source release|npm] [--orca-source catalog|folder] [--approve-orca] [--version vX.Y.Z]`.
 
 **Staying current.** The Orca plugin comes from the catalog in this repository
 (`orca plugin catalog add Theodagan/code-beaver`, then `orca plugin install theodagan.code-beaver`),
 so Orca updates it itself. The OpenCode plugin follows releases on its own with
 `--opencode-source npm` (`@theodagan/code-beaver-opencode@latest`; needs a GitHub token with
 `read:packages` in `~/.npmrc`); the default, tokenless release install updates when you rerun the
-installer. Either plugin keeps the shared daemon at least at its own release, downloading it from
-the release when needed, and registers the Sherlock, debug and hound agents itself.
+installer. Both keep the shared daemon at least at their own release, downloading it from the release
+when needed. The Claude Code and Codex plugins never download the daemon: rerun the installer to
+update it and them.
 
 Install from source instead by cloning the repository, then choose your host:
 
@@ -128,9 +131,9 @@ the only place OpenCode loads terminal plugins from:
 Keep your other plugin entries. Restart OpenCode, select Sherlock and ask it to
 review your uncommitted changes, or start a review from the Code Beaver sidebar.
 
-**The daemon.** Both plugins look for it first in `~/.code-beaver/bin/code-beaver` (the installer
-puts it there, and each plugin keeps it at least at its own release), so OpenCode and Orca share one
-findings pool. From source, build it below and set the `daemonPath` option to
+**The daemon.** Every plugin looks for it in `~/.code-beaver/bin/code-beaver` (the installer puts it
+there, and the OpenCode and Orca plugins keep it at least at their own release), so all hosts share
+one findings pool. From source, build it below and set the `daemonPath` option to
 `target/release/code-beaver` (a configured path is never replaced). Shared mode refuses startup when the daemon is unavailable; it
 never silently creates an independent findings pool. Standalone storage (`daemon: false`) is an
 explicit choice.
@@ -154,6 +157,40 @@ Start a review, choose its scope and reviewer, and inspect the resulting finding
 The plugin follows your workspace, shows open findings in the status bar and launches agents
 for the work you dispatch. `scripts/build-orca.sh` builds the daemon into `packages/orca/bin`; set it
 as the plugin's **Daemon path** setting to use that build.
+
+### Claude Code (experimental)
+
+Requires the Claude Code CLI and the daemon, which the installer sets up (`install.sh --claude`). To
+add only the plugin:
+
+```sh
+claude plugin install code-beaver --marketplace Theodagan/code-beaver@dev
+```
+
+Start a new session and type `/beaver` for a pane of open findings with **Fix**, **Check**, **Defer**,
+**Ignore** and **Resolve**, or `/beaver review` for a review by a read-only subagent. The status line
+shows the number of open findings. Inside Orca, a session can also run the reviews you start from
+Orca's panel. The Claude desktop app is not supported yet.
+
+From a clone of the `dev` branch, run `claude --plugin-dir packages/claude`.
+
+[Claude Code commands, permissions and limits →](https://github.com/Theodagan/code-beaver/tree/dev/packages/claude)
+
+### Codex (experimental)
+
+Requires a Codex CLI with plugins (tested with 0.180.0), `python3` 3.9 or newer, and the daemon, which
+the installer sets up (`install.sh --codex`). To add only the plugin:
+
+```sh
+codex plugin marketplace add Theodagan/code-beaver --ref dev
+codex plugin add code-beaver@code-beaver
+```
+
+Start a new session and ask it to review your uncommitted changes, list the open findings or fix one.
+Codex's sandbox blocks the daemon's socket, so the plugin reaches it through a small local MCP server
+that runs outside the sandbox. An optional `/statusline` provider shows the number of open findings.
+
+[Codex skills, tools and status line →](https://github.com/Theodagan/code-beaver/tree/dev/packages/codex)
 
 ### CLI and other agents
 
@@ -209,9 +246,11 @@ Generated outputs identify their source as current checkout code.
 ## Local state, shared context
 
 ```text
-OpenCode plugin ──┐
-Orca plugin ──────┼── local Unix socket ── Rust daemon ── SQLite
-Agent / CLI ─────┘                       checkout + branch
+OpenCode plugin ─────┐
+Orca plugin ─────────┤
+Claude Code plugin ──┼── local Unix socket ── Rust daemon ── SQLite
+Codex plugin ────────┤                       checkout + branch
+Agent / CLI ─────────┘
 
 OpenCode standalone: plugin server ── OpenCode storage
 ```
@@ -255,6 +294,8 @@ See the [functional testing guide](docs/functional-testing.md) for cross-host an
 | Guide | Start here for |
 |---|---|
 | [OpenCode](packages/opencode/README.md) | Installation, settings, skills and private agent extensions |
+| [Claude Code](https://github.com/Theodagan/code-beaver/tree/dev/packages/claude) (experimental) | The `/beaver` pane, the read-only reviewer and Orca companion mode |
+| [Codex](https://github.com/Theodagan/code-beaver/tree/dev/packages/codex) (experimental) | Skills, the MCP server and the status line |
 | [Functional testing](docs/functional-testing.md) | Sandbox, Docker and live host workflows |
 | [Daemon protocol](docs/protocol.md) | Local RPC methods and integration contracts |
 | [OpenCode architecture](packages/opencode/plugins/code-beaver/src/README.md) | Services, ports, adapters and UI structure |
@@ -278,6 +319,8 @@ live Sherlock turn (it uses your provider logins and deletes its session).
 | `crates/code-beaver` | Daemon, Git capture, SQLite storage and CLI |
 | `packages/opencode` | Native agents, review skills, server services and terminal UI |
 | `packages/orca` | Native panel, workspace integration and agent launching |
+| `packages/claude` (`dev` branch) | Experimental Claude Code mod: findings pane, reviewer subagent and skills |
+| `packages/codex` (`dev` branch) | Experimental Codex plugin: MCP server and skills |
 
 Bug reports and contributions are welcome. Include the host/version, review scope and a minimal
 reproduction; use the isolated demo when possible, and redact private code or credentials from logs.

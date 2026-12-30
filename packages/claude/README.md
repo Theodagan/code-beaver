@@ -7,7 +7,7 @@ the same ones OpenCode, Orca and the CLI show for this checkout and branch.
 ## Install
 
 ```
-/plugin install code-beaver --marketplace Theodagan/code-beaver
+/plugin install code-beaver --marketplace Theodagan/code-beaver@dev
 ```
 
 It needs the `code-beaver` binary. The plugin looks for `~/.code-beaver/bin/code-beaver` (where

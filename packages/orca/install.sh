@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Code Beaver installer: installs the OpenCode plugin, the Orca plugin, or both.
+# Code Beaver installer: installs the OpenCode, Orca, Claude Code and Codex plugins, in any mix.
 #
 # One command (no npm token needed — downloads the public release tarballs):
 #   curl -fsSL https://raw.githubusercontent.com/Theodagan/code-beaver/main/install.sh | bash
@@ -7,7 +7,10 @@
 # Flags (non-interactive when any flag is given):
 #   --opencode        install the OpenCode plugin
 #   --orca            install the Orca plugin
-#   --both            install both
+#   --both            install the OpenCode and Orca plugins
+#   --claude          install the Claude Code plugin (experimental)
+#   --codex           install the Codex plugin (experimental)
+#   --all             install all four, experimental ones included
 #   --opencode-source release|npm   release (default): this release's tarball in
 #                     $CODE_BEAVER_HOME/opencode, updated by rerunning the installer.
 #                     npm: @theodagan/code-beaver-opencode@latest, which OpenCode keeps current
@@ -19,8 +22,13 @@
 #   --scope global|project   where to write the OpenCode configuration
 #   -y, --non-interactive    never prompt; use defaults
 #
-# Both plugins share one daemon, $CODE_BEAVER_HOME/bin/code-beaver, so OpenCode and Orca see the
-# same findings; each plugin also keeps it at least at its own release. The plugin registers the
+# Without a host flag or a terminal to ask on, it installs for OpenCode and Orca, whichever is on
+# PATH. Experimental plugins are only installed when you ask for them.
+#
+# Every plugin uses one daemon, $CODE_BEAVER_HOME/bin/code-beaver, so all hosts see the same
+# findings. The OpenCode and Orca plugins also keep it at least at their own release; for Claude
+# Code and Codex, rerun this installer to update it. Those two are experimental and come from the
+# marketplace on this repository's dev branch, whatever --version says. The OpenCode plugin registers the
 # Sherlock, debug and hound agents itself (--agents/--no-agents are accepted and ignored).
 #
 # Environment overrides: CODE_BEAVER_HOME (install root), CODE_BEAVER_VERSION,
@@ -32,6 +40,8 @@ CODE_BEAVER_HOME="${CODE_BEAVER_HOME:-$HOME/.code-beaver}"
 VERSION="${CODE_BEAVER_VERSION:-}"
 WANT_OPENCODE=0
 WANT_ORCA=0
+WANT_CLAUDE=0
+WANT_CODEX=0
 SCOPE=""
 ASSUME_YES=0
 OPENCODE_SOURCE="release"
@@ -39,14 +49,20 @@ ORCA_SOURCE="catalog"
 APPROVE_ORCA=0
 ORCA_KEY="theodagan.code-beaver"
 NPM_SPEC="@theodagan/code-beaver-opencode@latest"
+EXPERIMENTAL_REF="dev"             # the branch that carries the Claude Code and Codex plugins
+MARKETPLACE="code-beaver"          # its name in Claude Code and Codex
+MARKET_KEY="code-beaver@$MARKETPLACE"
 
-usage() { sed -n '2,27p' "$0"; }
+usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d'; }
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --opencode) WANT_OPENCODE=1 ;;
     --orca) WANT_ORCA=1 ;;
+    --claude) WANT_CLAUDE=1 ;;
+    --codex) WANT_CODEX=1 ;;
     --both) WANT_OPENCODE=1; WANT_ORCA=1 ;;
+    --all) WANT_OPENCODE=1; WANT_ORCA=1; WANT_CLAUDE=1; WANT_CODEX=1 ;;
     --agents|--no-agents) ;;
     --opencode-source) OPENCODE_SOURCE="${2:-}"; shift ;;
     --orca-source) ORCA_SOURCE="${2:-}"; shift ;;
@@ -80,7 +96,7 @@ die()  { printf '\033[1;31mxx\033[0m %s\n' "$*" >&2; exit 1; }
 ask() { # ask "Question?" default  -> echoes the chosen value
   q="$1"; def="$2"
   if [ "$ASSUME_YES" = 1 ] || [ ! -t 0 ]; then printf '%s' "$def"; return; fi
-  printf '%s [%s] ' "$q" "$def"
+  printf '%s [%s] ' "$q" "$def" >&2   # stdout is the answer: callers capture it
   read -r ans
   printf '%s' "${ans:-$def}"
 }
@@ -116,29 +132,38 @@ fetch_asset() { # fetch_asset <asset-name> <destination-file> [required-entry]
 }
 
 # --- choose what to install ---------------------------------------------------
-if [ "$WANT_OPENCODE" = 0 ] && [ "$WANT_ORCA" = 0 ]; then
-  if [ -t 0 ]; then
+if [ "$WANT_OPENCODE$WANT_ORCA$WANT_CLAUDE$WANT_CODEX" = 0000 ]; then
+  # Default, and the whole answer when nobody can be asked: the hosts present on PATH, without
+  # the experimental plugins.
+  found=""
+  command -v opencode >/dev/null 2>&1 && found="$found 1"
+  command -v orca     >/dev/null 2>&1 && found="$found 2"
+  found="${found# }"
+  if [ -t 0 ] && [ "$ASSUME_YES" = 0 ]; then
     echo
     echo "What should be installed?"
     echo "  1) OpenCode plugin"
     echo "  2) Orca plugin"
-    echo "  3) Both"
-    choice="$(ask "Choose [1-3]" "3")"
-    case "$choice" in
+    echo "  3) Claude Code plugin (experimental)"
+    echo "  4) Codex plugin (experimental)"
+    echo "  5) All of them, experimental ones included"
+  fi
+  choice="$(ask "Choose one or more, such as 1 3" "${found:-1}")"
+  for pick in $(printf '%s' "$choice" | tr ',' ' '); do
+    case "$pick" in
       1) WANT_OPENCODE=1 ;;
       2) WANT_ORCA=1 ;;
-      *) WANT_OPENCODE=1; WANT_ORCA=1 ;;
+      3) WANT_CLAUDE=1 ;;
+      4) WANT_CODEX=1 ;;
+      5) WANT_OPENCODE=1; WANT_ORCA=1; WANT_CLAUDE=1; WANT_CODEX=1 ;;
+      *) die "Unknown choice: $pick (expected numbers from 1 to 5)" ;;
     esac
-  else
-    # Non-interactive default: whatever hosts are present.
-    command -v opencode >/dev/null 2>&1 && WANT_OPENCODE=1
-    command -v orca     >/dev/null 2>&1 && WANT_ORCA=1
-    [ "$WANT_OPENCODE" = 0 ] && [ "$WANT_ORCA" = 0 ] && WANT_OPENCODE=1
-  fi
+  done
+  [ "$WANT_OPENCODE$WANT_ORCA$WANT_CLAUDE$WANT_CODEX" != 0000 ] || die "Nothing chosen"
 fi
 
 # ============================================================================
-# Shared daemon: one binary both plugins start, so they share one findings pool
+# Shared daemon: one binary every plugin starts, so they share one findings pool
 # ============================================================================
 DAEMON="$CODE_BEAVER_HOME/bin/code-beaver"
 install_daemon() {
@@ -170,7 +195,7 @@ install_daemon() {
 restart_daemon() {
   # `stop` never starts a daemon; it prints "stopped" only when one was running.
   if [ "$("$DAEMON" stop 2>/dev/null </dev/null)" = "stopped" ]; then
-    log "Stopped the running daemon; OpenCode and Orca restart it from $DAEMON on their next request"
+    log "Stopped the running daemon; the plugins restart it from $DAEMON on their next request"
   fi
 }
 
@@ -356,12 +381,66 @@ install_orca() {
 }
 
 # ============================================================================
+# Claude Code and Codex plugins (experimental): both come from the marketplaces on this
+# repository's $EXPERIMENTAL_REF branch
+# ============================================================================
+# The CLIs get /dev/null as stdin: under `curl | bash` it could be this script itself.
+install_claude() {
+  log "Installing the experimental Claude Code plugin from github.com/$REPO ($EXPERIMENTAL_REF branch)"
+  if ! command -v claude >/dev/null 2>&1; then
+    warn "The claude CLI was not found on PATH; install the plugin later:"
+    echo "     claude plugin install code-beaver --marketplace $REPO@$EXPERIMENTAL_REF"
+    return 0
+  fi
+  # Adding and installing again change nothing; the two updates bring an earlier install up to date.
+  if claude plugin marketplace add "$REPO@$EXPERIMENTAL_REF" </dev/null \
+    && claude plugin marketplace update "$MARKETPLACE" </dev/null \
+    && claude plugin install "$MARKET_KEY" </dev/null \
+    && claude plugin update "$MARKET_KEY" </dev/null; then
+    log "Claude Code plugin installed"
+    echo "   Start a new Claude Code session, then type /beaver. Rerun this installer to update."
+  else
+    FAILED="$FAILED Claude-Code"
+    warn "Could not install the Claude Code plugin; see the message above. If it says the marketplace"
+    warn "was added from another source, remove that one, then rerun this installer:"
+    echo "     claude plugin marketplace remove $MARKETPLACE"
+  fi
+}
+
+install_codex() {
+  log "Installing the experimental Codex plugin from github.com/$REPO ($EXPERIMENTAL_REF branch)"
+  command -v python3 >/dev/null 2>&1 || warn "The Codex plugin needs python3 (3.9 or later) on PATH"
+  if ! command -v codex >/dev/null 2>&1; then
+    warn "The codex CLI was not found on PATH; install the plugin later:"
+    echo "     codex plugin marketplace add $REPO --ref $EXPERIMENTAL_REF"
+    echo "     codex plugin add $MARKET_KEY"
+    return 0
+  fi
+  # `plugin add` installs the marketplace's current version, over an earlier one if there is one.
+  if codex plugin marketplace add "$REPO" --ref "$EXPERIMENTAL_REF" </dev/null \
+    && codex plugin marketplace upgrade "$MARKETPLACE" </dev/null \
+    && codex plugin add "$MARKET_KEY" </dev/null; then
+    log "Codex plugin installed"
+    echo "   Start a new Codex session and ask it to review your changes. Rerun this installer to update."
+  else
+    FAILED="$FAILED Codex"
+    warn "Could not install the Codex plugin; see the message above. If it says the marketplace"
+    warn "was added from another source, remove that one, then rerun this installer:"
+    echo "     codex plugin marketplace remove $MARKETPLACE"
+  fi
+}
+
+# ============================================================================
 # Run
 # ============================================================================
+FAILED=""
 install_daemon
 [ "$WANT_OPENCODE" = 1 ] && install_opencode
 [ "$WANT_ORCA" = 1 ] && install_orca
+[ "$WANT_CLAUDE" = 1 ] && install_claude
+[ "$WANT_CODEX" = 1 ] && install_codex
 restart_daemon
 
 echo
+[ -z "$FAILED" ] || die "Not installed:$FAILED (see above). Everything else is in place."
 log "Done ($VERSION). Findings, reviews and fixes now outlive the chat. 🦫"
