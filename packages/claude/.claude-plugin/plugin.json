@@ -1,6 +1,6 @@
 {
   "name": "code-beaver",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "description": "Code Beaver reviews and findings inside Claude Code: a findings pane, a read-only reviewer and review, findings and resolve skills over the local Code Beaver daemon.",
   "author": {
     "name": "Theodagan"

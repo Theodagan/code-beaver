@@ -24,7 +24,7 @@
     "./server-v2": "./src/hosts/opencode/server.ts",
     "./tui-v2": "./src/hosts/opencode/tui.tsx"
   },
-  "version": "0.1.0",
+  "version": "0.1.10",
   "description": "Internal Code Beaver OpenCode plugin package (source).",
   "license": "MIT"
 }
